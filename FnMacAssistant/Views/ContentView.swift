@@ -10,8 +10,12 @@ import SwiftUI
 struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var selection: SidebarSection = .home
+    @AppStorage("lastRunVersion") private var lastRunVersion = ""
+    @AppStorage("releasesTabVisible") private var releasesTabVisible = false
     @AppStorage("startupSidebarSection") private var startupSidebarSectionRaw = SidebarSection.home.rawValue
-    @State private var isSidebarVisible: Bool = true
+    @State private var backStack: [SidebarSection] = []
+    @State private var forwardStack: [SidebarSection] = []
+    @State private var isTraversingHistory = false
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
     @ObservedObject private var dataManager = DataManagementManager.shared
     @ObservedObject private var patchManager = PatchManager.shared
@@ -40,12 +44,6 @@ struct ContentView: View {
     @State private var startupContainerActionInProgress = false
     @State private var startupContainerActionMessage = ""
     @State private var startupContainerDeleteErrorMessage: String?
-    @State private var pendingContainerWorkflow: PendingContainerWorkflow?
-
-    private enum PendingContainerWorkflow: String {
-        case updateAssistantStart
-        case gameAssetsDownload
-    }
 
     var body: some View {
         ZStack {
@@ -62,30 +60,34 @@ struct ContentView: View {
                 endPoint: .bottomTrailing
             )
             .blur(radius: 12)
+            .ignoresSafeArea()
 
-            HStack(spacing: 0) {
-                if isSidebarVisible {
-                    SidebarView(selection: $selection)
-                        .transition(.move(edge: .leading).combined(with: .opacity))
-                        .zIndex(1)
-                }
-
-                Divider()
+            VStack(spacing: 0) {
+                TopBar(
+                    selection: $selection,
+                    showsReleases: releasesTabVisible,
+                    canGoBack: !backStack.isEmpty,
+                    canGoForward: !forwardStack.isEmpty,
+                    goBack: goBack,
+                    goForward: goForward
+                )
 
                 ZStack {
                     switch selection {
                     case .home:
                         HomeView(selection: $selection)
+                    case .library:
+                        LibraryView(selection: $selection)
                     case .downloads:
                         DownloadsView(downloadManager: DownloadManager.shared)
+                    case .install:
+                        InstallerView()
                     case .patch:
                         PatchView()
-                    case .gameAssets:
-                        GameAssetsView()
                     case .dataManagement:
                         DataManagementView()
-                    case .updateAssistant:
-                        UpdateAssistantView()
+                    case .releases:
+                        ReleasesView()
                     case .faq:
                         FAQView()
                     case .settings:
@@ -93,7 +95,35 @@ struct ContentView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                DownloadTrayView()
             }
+            .ignoresSafeArea(.container, edges: .top)
+        }
+        .onAppear {
+            let current = SparkleUpdaterService.shared.currentVersionWithBuild
+            if lastRunVersion != current {
+                if !lastRunVersion.isEmpty {
+                    releasesTabVisible = true
+                }
+                lastRunVersion = current
+            }
+        }
+        .onChange(of: selection) { old, new in
+            if old == .releases && new != .releases {
+                releasesTabVisible = false
+            }
+        }
+        .onChange(of: selection) { oldValue, _ in
+            if isTraversingHistory {
+                isTraversingHistory = false
+                return
+            }
+            backStack.append(oldValue)
+            if backStack.count > 50 {
+                backStack.removeFirst()
+            }
+            forwardStack.removeAll()
         }
         .containerBackground(
             colorScheme == .dark ? .ultraThickMaterial : .regularMaterial,
@@ -194,18 +224,8 @@ struct ContentView: View {
         .sheet(isPresented: $showStartupAmbiguousContainerSheet) {
             ambiguousContainersSheet
         }
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button(action: {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        isSidebarVisible.toggle()
-                    }
-                }) {
-                    Image(systemName: "sidebar.left")
-                }
-                .help(isSidebarVisible ? "Hide Sidebar" : "Show Sidebar")
-            }
-        }
+        .toolbar(.hidden, for: .windowToolbar)
+        .toolbar(removing: .title)
         .onChange(of: containerLocator.cachedPath) { _, newValue in
             if newValue != nil {
                 showStartupDuplicateContainersSheet = false
@@ -219,23 +239,22 @@ struct ContentView: View {
                 await performStartupContainerDetectionIfNeeded(force: true)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: FortniteContainerLocator.requestAutoDetectionNotification)) { notification in
-            if let workflowRaw = notification.userInfo?[FortniteContainerLocator.requestAutoDetectionWorkflowKey] as? String,
-               let workflow = PendingContainerWorkflow(rawValue: workflowRaw) {
-                pendingContainerWorkflow = workflow
-            }
+        .onReceive(NotificationCenter.default.publisher(for: FortniteContainerLocator.requestAutoDetectionNotification)) { _ in
             Task {
                 await performStartupContainerDetectionIfNeeded(force: true)
             }
         }
         .task {
-            if let startupSection = SidebarSection(rawValue: startupSidebarSectionRaw) {
-                selection = startupSection
-            } else {
-                selection = .home
+            let startupSection = SidebarSection(rawValue: startupSidebarSectionRaw) ?? .home
+            if startupSection.rawValue != startupSidebarSectionRaw {
                 startupSidebarSectionRaw = SidebarSection.home.rawValue
             }
+            if startupSection != selection {
+                isTraversingHistory = true
+                selection = startupSection
+            }
 
+            InstallerService.shared.loadCatalog()
             await ipaFetcher.fetchAvailableIPAs()
             if sparkleUpdater.isPrereleaseBuild && !isPrereleaseSuppressedForCurrent {
                 startupSheet = .prerelease
@@ -251,6 +270,20 @@ struct ContentView: View {
                 queueUnsupportedMacOSSheetIfNeeded()
             }
         }
+    }
+
+    private func goBack() {
+        guard let previous = backStack.popLast(), previous != selection else { return }
+        forwardStack.append(selection)
+        isTraversingHistory = true
+        selection = previous
+    }
+
+    private func goForward() {
+        guard let next = forwardStack.popLast(), next != selection else { return }
+        backStack.append(selection)
+        isTraversingHistory = true
+        selection = next
     }
 
     private var prereleaseMessage: String {
@@ -367,7 +400,6 @@ struct ContentView: View {
         if let selected = outcome.selected {
             showStartupAmbiguousContainerSheet = false
             containerLocator.cachedPath = selected.path
-            resumePendingContainerWorkflowIfNeeded()
             if !outcome.additional.isEmpty {
                 presentStartupDuplicateContainers(
                     selected: selected,
@@ -402,7 +434,6 @@ struct ContentView: View {
     private func useSuggestedStartupContainer() {
         guard let suggested = startupSuggestedContainer else { return }
         containerLocator.cachedPath = suggested.path
-        resumePendingContainerWorkflowIfNeeded()
         let extras = startupAmbiguousCandidates.filter { $0.path != suggested.path }
         showStartupAmbiguousContainerSheet = false
         if !extras.isEmpty {
@@ -428,25 +459,6 @@ struct ContentView: View {
         startupSelectedExtraContainerPaths = Set(extras.map(\.path))
         DispatchQueue.main.async {
             showStartupDuplicateContainersSheet = true
-        }
-    }
-
-    @MainActor
-    private func resumePendingContainerWorkflowIfNeeded() {
-        guard let workflow = pendingContainerWorkflow else { return }
-        pendingContainerWorkflow = nil
-
-        switch workflow {
-        case .updateAssistantStart:
-            NotificationCenter.default.post(
-                name: FortniteContainerLocator.resumeUpdateAssistantNotification,
-                object: nil
-            )
-        case .gameAssetsDownload:
-            NotificationCenter.default.post(
-                name: FortniteContainerLocator.resumeGameAssetsDownloadNotification,
-                object: nil
-            )
         }
     }
 
@@ -675,382 +687,18 @@ struct ContentView: View {
     }
 }
 
-// MARK: - Sidebar View
-struct SidebarView: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Binding var selection: SidebarSection
-    @ObservedObject private var downloadManager = DownloadManager.shared
-    @ObservedObject private var fortDLManager = FortDLManager.shared
-    @ObservedObject private var updateAssistantManager = UpdateAssistantManager.shared
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("FnMacAssistant")
-                .font(.title2)
-                .fontWeight(.bold)
-                .padding(.horizontal, 16)
-                .padding(.top, 20)
-
-            VStack(alignment: .leading, spacing: 6) {
-                SidebarButton(
-                    label: "Home",
-                    systemImage: "house.fill",
-                    isSelected: selection == .home
-                ) { selection = .home }
-
-                SidebarButton(
-                    label: "IPA Downloads",
-                    systemImage: "square.and.arrow.down",
-                    isSelected: selection == .downloads
-                ) { selection = .downloads }
-
-                SidebarButton(
-                    label: "Patch",
-                    systemImage: "wrench.and.screwdriver.fill",
-                    isSelected: selection == .patch
-                ) { selection = .patch }
-                
-                SidebarButton(
-                    label: "Update Assistant",
-                    systemImage: "arrow.triangle.2.circlepath",
-                    isSelected: selection == .updateAssistant
-                ) { selection = .updateAssistant }
-
-                SidebarButton(
-                    label: "Game Assets",
-                    systemImage: "shippingbox.fill",
-                    isSelected: selection == .gameAssets
-                ) { selection = .gameAssets }
-
-                SidebarButton(
-                    label: "Data Manager",
-                    systemImage: "externaldrive.fill.badge.minus",
-                    isSelected: selection == .dataManagement
-                ) { selection = .dataManagement }
-                SidebarButton(
-                    label: "FAQ",
-                    systemImage: "questionmark.circle.fill",
-                    isSelected: selection == .faq
-                ) { selection = .faq }
-                
-                SidebarButton(
-                    label: "Settings",
-                    systemImage: "gearshape.fill",
-                    isSelected: selection == .settings
-                ) { selection = .settings }
-            }
-            .padding(.top, 10)
-            .padding(.horizontal, 8)
-            .focusSection()
-            
-            Spacer()
-
-            if hasAnyDownloadSummary {
-                VStack(alignment: .leading, spacing: 10) {
-                    if selection != .downloads, let active = downloadManager.downloads.first {
-                        downloadSummaryCard(
-                            title: "IPA Download",
-                            subtitle: active.fileName,
-                            progress: active.progress,
-                            progressLabel: ipaProgressText(for: active),
-                            stateLabel: ipaStateLabel(for: active),
-                            showClear: active.state == .finished,
-                            showCancel: active.state != .finished,
-                            onOpen: {
-                                selection = .downloads
-                            },
-                            onClear: {
-                                downloadManager.clearDownloads()
-                            },
-                            onCancel: {
-                                downloadManager.cancelCurrentDownload()
-                                downloadManager.clearDownloads()
-                            }
-                        )
-                    }
-
-                    if selection != .gameAssets,
-                       (fortDLManager.isDownloading || fortDLManager.isInstalling || fortDLManager.isDone) {
-                        downloadSummaryCard(
-                            title: "Game Assets",
-                            subtitle: assetsSubtitle,
-                            progress: fortDLManager.downloadProgress,
-                            progressLabel: assetsProgressText,
-                            stateLabel: assetsStateLabel,
-                            showClear: fortDLManager.isDone,
-                            showCancel: fortDLManager.isDownloading,
-                            onOpen: {
-                                selection = .gameAssets
-                            },
-                            onClear: {
-                                fortDLManager.clearCompletedDownload()
-                            },
-                            onCancel: {
-                                fortDLManager.cancelDownload()
-                            }
-                        )
-                    }
-
-                    if selection != .updateAssistant,
-                       (updateAssistantManager.isDownloading || updateAssistantManager.isDone) {
-                        downloadSummaryCard(
-                            title: "Update Assistant",
-                            subtitle: updateAssistantManager.statusMessage,
-                            progress: updateAssistantManager.downloadProgress,
-                            progressLabel: updateAssistantProgressText,
-                            stateLabel: updateAssistantStateLabel,
-                            showClear: updateAssistantManager.isDone,
-                            showCancel: updateAssistantManager.isDownloading,
-                            onOpen: {
-                                selection = .updateAssistant
-                            },
-                            onClear: {
-                                updateAssistantManager.stop()
-                            },
-                            onCancel: {
-                                updateAssistantManager.stop()
-                            }
-                        )
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 12)
-            }
-        }
-        .frame(width: 200)
-    }
-
-    private var hasAnyDownloadSummary: Bool {
-        let hasIPADownload = selection != .downloads && downloadManager.downloads.first != nil
-        let hasAssetsDownload = selection != .gameAssets &&
-            (fortDLManager.isDownloading || fortDLManager.isInstalling || fortDLManager.isDone)
-        let hasUpdateAssistant = selection != .updateAssistant &&
-            (updateAssistantManager.isDownloading || updateAssistantManager.isDone)
-        return hasIPADownload || hasAssetsDownload || hasUpdateAssistant
-    }
-
-    private var assetsSubtitle: String {
-        if fortDLManager.downloadAllAssets {
-            return "All assets"
-        }
-
-        let assetsCount = fortDLManager.selectedAssets.count
-        let layersCount = fortDLManager.selectedLayers.count
-
-        if layersCount == 1, let layerName = fortDLManager.selectedLayers.first,
-           isFullLayerSelected(layerName: layerName) {
-            return layerName
-        }
-        if assetsCount == 1, let name = fortDLManager.selectedAssets.first {
-            return name
-        }
-        if assetsCount > 1 {
-            return "Multiple tags"
-        }
-        if layersCount == 1, let name = fortDLManager.selectedLayers.first {
-            return name
-        }
-        if layersCount > 1 {
-            return "Multiple layers"
-        }
-
-        return "Game assets"
-    }
-
-    private func isFullLayerSelected(layerName: String) -> Bool {
-        guard let layer = fortDLManager.layers.first(where: { $0.name == layerName }) else {
-            return false
-        }
-        let assetNames = Set(layer.assets.map(\.name))
-        return !assetNames.isEmpty && assetNames.isSubset(of: fortDLManager.selectedAssets)
-    }
-
-    private func ipaProgressText(for active: DownloadItem) -> String {
-        if active.state == .finished {
-            return "Done"
-        }
-
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useMB, .useGB]
-        formatter.countStyle = .decimal
-
-        let downloaded = formatter.string(fromByteCount: active.totalBytesWritten)
-        let total = formatter.string(fromByteCount: active.totalBytesExpected)
-        return "\(downloaded) / \(total)"
-    }
-
-    private func ipaStateLabel(for active: DownloadItem) -> String {
-        switch active.state {
-        case .paused:
-            return "Paused"
-        case .finished:
-            return "Done"
-        case .failed:
-            return "Failed"
-        case .cancelled:
-            return "Cancelled"
-        default:
-            return String(format: "%.1f%%", active.progress * 100)
-        }
-    }
-
-    private var assetsProgressText: String {
-        if fortDLManager.isInstalling {
-            return "Installing…"
-        }
-        if fortDLManager.isDone {
-            return "Done"
-        }
-        return fortDLManager.downloadProgressLabel
-    }
-
-    private var assetsStateLabel: String {
-        if fortDLManager.isInstalling {
-            return "Installing"
-        }
-        if fortDLManager.isDone {
-            return "Done"
-        }
-        return fortDLManager.downloadPercentageLabel
-    }
-
-    private var updateAssistantProgressText: String {
-        if updateAssistantManager.isDone {
-            return "Done"
-        }
-        return updateAssistantManager.downloadProgressLabel
-    }
-
-    private var updateAssistantStateLabel: String {
-        if updateAssistantManager.isDone {
-            return "Done"
-        }
-        return updateAssistantManager.downloadPercentageLabel
-    }
-
-    @ViewBuilder
-    private func downloadSummaryCard(
-        title: String,
-        subtitle: String,
-        progress: Double,
-        progressLabel: String,
-        stateLabel: String,
-        showClear: Bool,
-        showCancel: Bool,
-        onOpen: @escaping () -> Void,
-        onClear: @escaping () -> Void,
-        onCancel: @escaping () -> Void
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                Spacer()
-                Text(stateLabel)
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-            }
-
-            Text(subtitle)
-                .font(.system(size: 11))
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-
-            ProgressView(value: progress)
-                .progressViewStyle(.linear)
-
-            HStack {
-                Text(progressLabel)
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-
-                Spacer()
-
-                if showCancel {
-                    Button("Cancel") {
-                        onCancel()
-                    }
-                    .font(.system(size: 10))
-                    .buttonStyle(.bordered)
-                }
-
-                if showClear {
-                    Button("Clear") {
-                        onClear()
-                    }
-                    .font(.system(size: 10))
-                    .buttonStyle(.bordered)
-                }
-            }
-        }
-        .padding(8)
-        .containerBackground(
-            colorScheme == .dark ? .ultraThickMaterial : .regularMaterial,
-            for: .window
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(Color.white.opacity(0.1))
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            onOpen()
-        }
-    }
-}
-
-// MARK: - Sidebar Button 
-struct SidebarButton: View {
-    let label: String
-    let systemImage: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: systemImage)
-                    .frame(width: 20)
-                Text(label)
-                    .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
-                Spacer()
-            }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 10)
-            .contentShape(RoundedRectangle(cornerRadius: 8))
-            .background(RoundedRectangle(cornerRadius: 8).foregroundStyle(backgroundColor))
-            .animation(.easeInOut(duration: 0.15), value: isHovered)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            isHovered = hovering
-        }
-    }
-
-    private var backgroundColor: Color {
-        if isSelected {
-            return Color.accentColor.opacity(0.25)
-        } else if isHovered {
-            return Color.primary.opacity(0.08)
-        } else {
-            return Color.clear
-        }
-    }
-}
-
-// MARK: - Sidebar Section Enum
 enum SidebarSection: String, CaseIterable, Identifiable {
     case home
+    case library
     case downloads
+    case install
     case patch
-    case gameAssets
     case dataManagement
-    case updateAssistant
+    case releases
     case faq
     case settings
+
+    static let tabs: [SidebarSection] = [.home, .library, .downloads, .install, .patch, .dataManagement]
 
     var id: String { rawValue }
 
@@ -1058,20 +706,54 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .home:
             return "Home"
+        case .library:
+            return "Library"
         case .downloads:
             return "IPA Downloads"
+        case .install:
+            return "Install"
         case .patch:
             return "Patch"
-        case .gameAssets:
-            return "Game Assets"
         case .dataManagement:
             return "Data Manager"
-        case .updateAssistant:
-            return "Update Assistant"
+        case .releases:
+            return "Releases"
         case .faq:
             return "FAQ"
         case .settings:
             return "Settings"
+        }
+    }
+
+    var tabTitle: String {
+        switch self {
+        case .dataManagement:
+            return "Data"
+        default:
+            return title
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .home:
+            return "house.fill"
+        case .library:
+            return "square.grid.2x2.fill"
+        case .releases:
+            return "list.bullet.rectangle.portrait.fill"
+        case .downloads:
+            return "arrow.down.circle.fill"
+        case .install:
+            return "shippingbox.fill"
+        case .patch:
+            return "wrench.and.screwdriver.fill"
+        case .dataManagement:
+            return "externaldrive.fill"
+        case .faq:
+            return "questionmark.circle.fill"
+        case .settings:
+            return "gearshape.fill"
         }
     }
 }

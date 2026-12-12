@@ -74,8 +74,9 @@ final class SparkleUpdaterService: NSObject, ObservableObject {
         )
         super.init()
 
+        updaterController.updater.automaticallyChecksForUpdates = true
+        updaterController.updater.automaticallyDownloadsUpdates = true
         if isFirstLaunchDefaultsInit {
-            updaterController.updater.automaticallyDownloadsUpdates = true
             defaults.set(true, forKey: defaultsInitializedKey)
         }
 

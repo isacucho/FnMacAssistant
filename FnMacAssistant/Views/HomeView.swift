@@ -10,230 +10,209 @@ import AppKit
 
 struct HomeView: View {
     @Binding var selection: SidebarSection
-    @AppStorage("homeGetStartedCollapsed") private var isGetStartedCollapsed = false
-    private let githubURL = URL(string: "https://github.com/isacucho/FnMacAssistant")
-    private let discordURL = URL(string: "https://discord.gg/nfEBGJBfHD")
+    @ObservedObject private var installer = InstallerService.shared
+    @ObservedObject private var downloadManager = DownloadManager.shared
+    @ObservedObject private var patchManager = PatchManager.shared
     private let readmeURL = URL(string: "https://github.com/isacucho/FnMacAssistant#readme")
     private let creditColumns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
     private let credits: [(name: String, role: String)] = [
         ("isacucho", "Main Developer"),
         ("rt2746 & Inventor", "FnMacTweak"),
-        ("Sneakyf1shy", "fort-dl"),
-        ("altermine", "Update Assistant"),
+        ("itsalexito", "Bypass"),
+        ("JustPatrox", "FnMacInstaller"),
         ("VictorWads", "External drive support"),
         ("Jasonsika", "App icon")
     ]
 
+    private enum HeroAction {
+        case download(IPAEntry)
+        case downloading
+        case install(URL)
+        case working(String)
+        case patch
+        case patching
+        case play
+        case unavailable(String)
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                topSection
-                firstStepsSection
+            VStack(alignment: .leading, spacing: 22) {
+                heroSection
+                librarySection
                 supportSection
                 creditsSection
             }
             .padding(24)
-            .frame(maxWidth: 980, alignment: .leading)
+            .frame(maxWidth: 1080, alignment: .leading)
+        }
+        .onAppear {
+            installer.refreshInstallState()
+            installer.loadCatalog()
+        }
+        .onChange(of: patchManager.patchCompleted) { _, _ in
+            installer.refreshInstallState()
         }
     }
 
-    private var topSection: some View {
-        HStack(alignment: .center, spacing: 18) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFill()
-                .frame(width: 132, height: 132)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    private var heroAction: HeroAction {
+        if let job = installer.job {
+            return .working(job.message)
+        }
+        if downloadManager.downloads.contains(where: { $0.state == .downloading || $0.state == .paused }) {
+            return .downloading
+        }
+        switch installer.installKind {
+        case .installer:
+            return .play
+        case .sideload:
+            if patchManager.isPatching { return .patching }
+            return patchManager.patchCompleted ? .play : .patch
+        case .none:
+            if let file = latestDownloadedIPA {
+                return .install(file)
+            }
+            if let entry = preferredEntry {
+                return .download(entry)
+            }
+            return .unavailable(installer.isLoadingCatalog ? "Loading IPA list…" : "No IPA available")
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("FnMacAssistant")
-                    .font(.system(size: 42, weight: .bold))
+    private var preferredEntry: IPAEntry? {
+        installer.catalog.first(where: { installer.isTested($0) }) ?? installer.catalog.first
+    }
 
-                Text("Fortnite for Apple Silicon Macs.")
-                    .font(.system(size: 14))
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 10) {
-                    if let discordURL {
-                        socialLinkButton(
-                            title: "Join the Discord",
-                            systemImage: "person.2.fill",
-                            tint: .blue,
-                            destination: discordURL
-                        )
-                    }
-
-                    if let githubURL {
-                        socialLinkButton(
-                            title: "Open GitHub",
-                            systemImage: "chevron.left.forwardslash.chevron.right",
-                            tint: .gray,
-                            destination: githubURL
-                        )
-                    }
-                }
+    private var latestDownloadedIPA: URL? {
+        if let item = downloadManager.downloads.first(where: { $0.state == .finished }),
+           let file = item.localFileURL, file.pathExtension.lowercased() == "ipa",
+           FileManager.default.fileExists(atPath: file.path) {
+            return file
+        }
+        for entry in installer.catalog {
+            if let file = downloadedFile(for: entry) {
+                return file
             }
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        return nil
+    }
+
+    private func downloadedFile(for entry: IPAEntry) -> URL? {
+        guard let folder = downloadManager.defaultDownloadFolder
+                ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return nil }
+        let file = folder.appendingPathComponent(entry.downloadURL.lastPathComponent)
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+
+    private var heroSubtitle: String {
+        switch installer.installKind {
+        case .none:
+            return "Fortnite for Apple Silicon Macs. Download an IPA and install it in one click."
+        case .installer:
+            return "Fortnite \(installer.installedVersion ?? "") · Installed with FnMacAssistant"
+        case .sideload:
+            return "Fortnite \(installer.installedVersion ?? "") · Sideloaded copy"
+        }
+    }
+
+    private var heroSection: some View {
+        ZStack(alignment: .bottomLeading) {
+            BundledImage(name: "Launcher", ext: "jpg")
+                .frame(height: 300)
+                .frame(maxWidth: .infinity)
+                .clipped()
+
+            LinearGradient(
+                colors: [.black.opacity(0.85), .black.opacity(0.35), .clear],
+                startPoint: .bottom,
+                endPoint: .top
+            )
+
+            LinearGradient(
+                colors: [.black.opacity(0.55), .clear],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text("FORTNITE")
+                    .font(.system(size: 44, weight: .heavy))
+                    .tracking(1.5)
+                    .foregroundColor(.white)
+
+                Text(heroSubtitle)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.white.opacity(0.85))
+
+                heroButton
+                    .padding(.top, 4)
+            }
+            .padding(24)
+        }
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.white.opacity(0.08))
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color.white.opacity(0.1))
         )
     }
 
-    private var firstStepsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Get Started")
-                    .font(.headline)
-                    .foregroundColor(.primary)
-
-                Spacer()
-
-                Image(systemName: isGetStartedCollapsed ? "chevron.right" : "chevron.down")
-                    .foregroundColor(.secondary)
+    @ViewBuilder
+    private var heroButton: some View {
+        switch heroAction {
+        case .download(let entry):
+            primaryButton("Download \(entry.gameVersion ?? "IPA")", systemImage: "arrow.down.circle.fill") {
+                downloadManager.startDownload(from: entry.downloadURL)
             }
-
-            if !isGetStartedCollapsed {
-                VStack(alignment: .leading, spacing: 12) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            stepCard(
-                                number: "1",
-                                title: "Download IPA",
-                                detail: "Get the Fortnite IPA from IPA Downloads.",
-                                links: [],
-                                actionTitle: "Open IPA Downloads",
-                                action: { selection = .downloads }
-                            )
-
-                            stepCard(
-                                number: "2",
-                                title: "Install IPA",
-                                detail: "",
-                                links: [
-                                    LinkItem(
-                                        markdownText: "Sideload the IPA with [Sideloadly](https://sideloadly.io) or [PlumeImpactor](https://github.com/khcrysalis/PlumeImpactor)."
-                                    )
-                                ],
-                                actionTitle: "Install With Sideload Tool",
-                                action: nil
-                            )
-
-                            stepCard(
-                                number: "3",
-                                title: "Patch",
-                                detail: "Open the Patcher and patch Fortnite.",
-                                links: [],
-                                actionTitle: "Open Patcher",
-                                action: { selection = .patch }
-                            )
-
-                            stepCard(
-                                number: "4",
-                                title: "Install Contents",
-                                detail: "Use Update Assistant to install game contents.",
-                                links: [],
-                                actionTitle: "Open Update Assistant",
-                                action: { selection = .updateAssistant }
-                            )
-                        }
-                    }
-
-                    if let readmeURL {
-                        Text(.init("Full guide on the [GitHub page](\(readmeURL.absoluteString))."))
-                            .font(.system(size: 12, weight: .medium))
-                    }
-
-                    Label("Do not open Fortnite while FnMacAssistant is installing game contents.", systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.orange)
-                        .padding(.top, 2)
-                }
-                .transition(.opacity)
+        case .downloading:
+            primaryButton("Downloading…", systemImage: "arrow.down.circle", enabled: false) {}
+        case .install(let file):
+            primaryButton("Install", systemImage: "square.and.arrow.down.on.square.fill", enabled: installer.canInstall) {
+                installer.install(file: file)
             }
+        case .working(let message):
+            primaryButton(message, systemImage: "hourglass", enabled: false) {}
+        case .patch:
+            primaryButton("Apply Patch", systemImage: "bolt.fill") {
+                patchManager.startPatch()
+            }
+        case .patching:
+            primaryButton("Patching…", systemImage: "bolt", enabled: false) {}
+        case .play:
+            primaryButton("Play", systemImage: "play.fill") {
+                installer.launchFortnite()
+            }
+        case .unavailable(let message):
+            primaryButton(message, systemImage: "exclamationmark.circle", enabled: false) {}
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, isGetStartedCollapsed ? 12 : 18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.white.opacity(0.08))
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 16))
-        .onTapGesture {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                isGetStartedCollapsed.toggle()
-            }
-        }
-        .accessibilityAddTraits(.isButton)
     }
 
-    private func stepCard(
-        number: String,
-        title: String,
-        detail: String,
-        links: [LinkItem],
-        actionTitle: String,
-        action: (() -> Void)?
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(number)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(.secondary)
-
-            Text(title)
-                .font(.system(size: 14, weight: .semibold))
+    private func primaryButton(_ title: String, systemImage: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.system(size: 15, weight: .bold))
                 .lineLimit(1)
+                .frame(minWidth: 150)
+        }
+        .prominentActionButton(large: true)
+        .disabled(!enabled)
+    }
 
-            if !detail.isEmpty {
-                Text(detail)
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+    private var librarySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            LibraryGrid(selection: $selection, showsControls: false)
 
-            ForEach(links) { item in
-                if let markdownText = item.markdownText {
-                    Text(.init(markdownText))
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if let url = item.url {
-                    Link(item.title, destination: url)
-                        .font(.system(size: 12, weight: .medium))
-                }
-            }
-
-            Spacer(minLength: 0)
-
-            if let action {
-                Button(actionTitle) {
-                    action()
-                }
-                .buttonStyle(.bordered)
-                .font(.system(size: 12, weight: .medium))
+            if let readmeURL {
+                Text(.init("Full guide on the [GitHub page](\(readmeURL.absoluteString))."))
+                    .font(.system(size: 12, weight: .medium))
             }
         }
-        .padding(12)
-        .frame(width: 190, height: 137, alignment: .topLeading)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.white.opacity(0.08))
-        )
     }
 
     private var creditsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Credits")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
+                .font(.title2.weight(.bold))
 
             LazyVGrid(columns: creditColumns, alignment: .leading, spacing: 10) {
                 ForEach(Array(credits.enumerated()), id: \.offset) { _, credit in
@@ -313,53 +292,5 @@ struct HomeView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(Color.white.opacity(0.08))
         )
-    }
-
-    private func socialLinkButton(
-        title: String,
-        systemImage: String,
-        tint: Color,
-        destination: URL
-    ) -> some View {
-        Link(destination: destination) {
-            HStack(spacing: 9) {
-                ZStack {
-                    Circle()
-                        .fill(tint.opacity(0.16))
-                        .frame(width: 22, height: 22)
-                    Image(systemName: systemImage)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(tint.opacity(0.95))
-                }
-
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.primary)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(.ultraThinMaterial)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(tint.opacity(0.28), lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-private struct LinkItem: Identifiable {
-    let id = UUID()
-    let title: String
-    let url: URL?
-    let markdownText: String?
-
-    init(title: String = "", url: URL? = nil, markdownText: String? = nil) {
-        self.title = title
-        self.url = url
-        self.markdownText = markdownText
     }
 }

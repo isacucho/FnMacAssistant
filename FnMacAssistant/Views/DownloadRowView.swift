@@ -13,10 +13,9 @@ struct DownloadRowView: View {
 
     var body: some View {
         HStack {
-            // File info and progress
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.fileName)
-                    .font(.headline)
+                    .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
 
                 ProgressView(value: item.progress)
@@ -31,8 +30,7 @@ struct DownloadRowView: View {
 
             Spacer()
 
-            // Action buttons
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 switch item.state {
                 case .downloading:
                     Button {
@@ -40,7 +38,7 @@ struct DownloadRowView: View {
                     } label: {
                         Label("Pause", systemImage: "pause.fill")
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.bordered)
 
                 case .paused:
                     Button {
@@ -48,7 +46,7 @@ struct DownloadRowView: View {
                     } label: {
                         Label("Resume", systemImage: "play.fill")
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.bordered)
 
                 case .failed:
                     Button {
@@ -56,7 +54,7 @@ struct DownloadRowView: View {
                     } label: {
                         Label("Retry", systemImage: "arrow.clockwise")
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.bordered)
 
                 case .finished:
                     if let path = item.localFileURL {
@@ -65,29 +63,32 @@ struct DownloadRowView: View {
                         } label: {
                             Label("Show in Finder", systemImage: "magnifyingglass")
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.bordered)
                     }
 
                 default:
                     EmptyView()
                 }
 
-                // Cancel button
                 if item.state == .downloading || item.state == .paused {
                     Button(role: .destructive) {
                         manager.cancelCurrentDownload()
                     } label: {
                         Image(systemName: "xmark.circle")
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.bordered)
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(14)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.white.opacity(0.08))
+        )
     }
 }
 
-// MARK: - Status text 
 private extension DownloadRowView {
     var statusText: String {
         switch item.state {

@@ -30,59 +30,81 @@ You can also support me through buy me a coffee!
 
 ## Guide
 
-1. Download and install [Sideloadly](https://sideloadly.io/) or [PlumeImpactor](https://github.com/claration/Impactor/releases/latest)
+FnMacAssistant 3 has a left navigation rail with these sections:
 
-2. Download [FnMacAssistant](https://github.com/isacucho/FnMacAssistant/releases/latest) and drag it to your applications folder.
+| Section | What it does |
+|---|---|
+| Home | Hero banner with one primary button that follows your setup (Download IPA, Install, Apply Patch or Play) and a library of installed and available builds. |
+| Install | Installs a Fortnite IPA directly as `/Applications/Fortnite.app` (FnMacInstaller engine): IPA source list, install from file, compatibility profile, optional dylibs, repair and runtime updates. |
+| Downloads | IPA download list and download folder. Active downloads also appear in the bottom download tray. |
+| Patch | Sideload patch for copies installed with Sideloadly or PlumeImpactor. |
+| Data Manager | Moves or cleans Fortnite game data. |
+| FAQ / Settings | Help and app preferences. |
 
 > [!NOTE]
-> To get full app functionality, you need to give FnMacAssistant Full Disk Access. 
+> To get full app functionality, you need to give FnMacAssistant Full Disk Access.
 >
 >Go to `System Settings > Privacy & Security > Full Disk Access` and toggle 'FnMacAssistant.app' on, or add it if it isn't listed.
 
-3. Open FnMacAssistant. Navigate to the `IPA Downloads` tab, select your desired IPA and click `Download`.
+### Option A: Install section (no Apple ID needed)
 
-4. Open your sideloading app of choice and log in with your apple ID. 
+1. Download [FnMacAssistant](https://github.com/isacucho/FnMacAssistant/releases/latest) and drag it to your Applications folder.
+2. Open FnMacAssistant and go to `Install`.
+3. Pick a tested IPA in `IPA Sources` and click `Download & Install`, or click `Install IPA…` to use an IPA you already downloaded. The Home `Install` button does the same with the IPA from the download tray.
+4. Optionally pick a compatibility profile and add optional dylibs before installing.
+5. When the tray shows the job finished, press `Play` on Home. Fortnite downloads its game data in game on first launch.
 
-5. Drag and drop your freshly downloaded IPA. Make sure to select your mac (`Apple Silicon` on sideloadly and `[LOCAL] This Mac` on Impactor) and click Install/Start.
+Installer-made copies are signed locally and do not use the sideload patch. The `Patch` section is disabled for them; use `Repair…` and `Check Runtime Updates` in `Install` instead.
 
-6. Wait for the installation to complete. Once it does, go back to FnMacAssistant, navigate to the `Patch` tab, and  click `Apply Patch`. \
-(NOTICE: you might need to go to privacy and security and click `Open Anyway`)
+### Option B: Sideload (Sideloadly or PlumeImpactor)
 
-7. Navigate to the `Update Assistant`tab, and click `Start Update`. Fortnite will open and close automatically to perform the update. Don't touch Fortnite while the update assistant downloads the game assets.
+1. Download and install [Sideloadly](https://sideloadly.io/) or [PlumeImpactor](https://github.com/claration/Impactor/releases/latest).
+2. Open FnMacAssistant. Navigate to `Downloads` (or use the Home button), select your desired IPA and click `Download`.
+3. Open your sideloading app of choice and log in with your Apple ID.
+4. Drag and drop your freshly downloaded IPA. Make sure to select your Mac (`Apple Silicon` on Sideloadly and `[LOCAL] This Mac` on Impactor) and click Install/Start.
+5. Wait for the installation to complete, then go back to FnMacAssistant, open `Patch` and click `Apply Patch`. \
+(NOTICE: you might need to go to Privacy & Security and click `Open Anyway`)
+6. Open Fortnite and let it download its game data in game.
 
-Fortnite is now installed! You can now open the game and play. By default, the only game mode pre-installed is Blitz. If you would like to play another gamemode, you will have to install it through the update assistant. To do this, start the update assistant, wait for fortnite to launch, then select your gamemode and click `Download`. Fortnite should close automatically after a few seconds. If it doesn't, cancel the download in-game and re-try.
+The Install section will not replace a sideloaded `/Applications/Fortnite.app`. Remove it first if you want to switch to the Install section.
 
-Note: You might need to do this process twice the first time: once for the cosmetics and one for the game mode itself.
+### Building from source
+
+The Install section needs the `Fortnite.app` launcher template and compatibility dylibs from [FnMacInstaller](https://github.com/JustPatrox/FnMacInstaller). The Xcode target has a `Build Installer Template` Run Script phase that runs `Scripts/build-installer-template.sh`, which compiles them from the FnMacInstaller sources into `FnMacAssistant.app/Contents/Resources/Fortnite.app`.
+
+- Clone FnMacInstaller next to this repository (`../FnMacInstaller`) or set `FNMAC_INSTALLER_DIR` to its path.
+- If the sources are missing, the build prints a warning and the Install section reports that the template is missing.
+- `ENABLE_USER_SCRIPT_SANDBOXING` is disabled for the target so the script can read the FnMacInstaller sources.
+
+The tested IPA registry, its signatures and the update public keys are bundled from `FnMacAssistant/Modules/Installer/Resources`. Installer identifiers (`local.fnmacinstaller.*`) are kept unchanged.
 
 
 ## FAQ
 
 ### I'm getting a connection / storage error while downloading the game files! What should I do?
 
-To fix this, you need to download the game data using FnMacAssistant.
+Fortnite downloads its game data in game the first time it opens.
 
-1. Open FnMacAssistant and select the "Update Assistant" tab.
-2. Click on 'Start Update'.
-3. Don't touch anything. FnMacAssistant will open and close Fortnite, and start the download automatically.
-4. If the update assistant is not working properly, manually close and re-open fortnite. 
-5. Wait for the download to complete, and once it's done open the game. 
-
-You can also install the data using the "Game Assets" tab.
+1. Make sure Fortnite is installed from the Install section or patched in the Patch section.
+2. Open Fortnite and let it finish downloading its content. Keep the window open until the download completes.
+3. If the error persists, use `Repair…` in the Install section (installer copies) or apply the patch again (sideloaded copies).
 
 ### How do I update the game
-Follow these steps to update Fortnite:
+Installer copies (Install section):
+
+1. Download the updated IPA from the Install section or Downloads.
+2. Click `Install IPA…` or `Download & Install`. The existing Fortnite.app is replaced and game data is kept.
+
+Sideloaded copies (Patch section):
 
 1. Download the updated IPA.
 2. Install it through PlumeImpactor or Sideloadly using the same Apple ID you used previously.
-3. On FnMacAssistant, go to the 'Patch' tab and click on 'Apply Patch'.
-4. If prompted, go to 'System Settings > Privacy & Security', scroll down and click on 'Open Anyway'
-5. Download game files through the Update Assistant or the Game Assets tab.
-
-
+3. On FnMacAssistant, go to the 'Patch' section and click on 'Apply Patch'.
+4. If prompted, go to 'System Settings > Privacy & Security', scroll down and click on 'Open Anyway'.
 
 ### Error: “Fortnite” cannot be opened because the developer did not intend for it to be run on this Mac.
 
-This error might appear 7 days after you first installed. This happens because sideloaded apps expire every 7 days. To fix this: 
+This error might appear 7 days after you first installed a sideloaded copy, because sideloaded apps expire every 7 days. Copies installed from the Install section are signed locally and do not expire. To fix a sideloaded copy:
 
 1. Delete Fortnite.app from Applications.
 2. Reinstall the IPA using Sideloadly or PlumeImpactor.
@@ -137,7 +159,6 @@ If you have any questions that are not in here, join the [Fortnite Mac discord s
 
 - [rt-someone](https://github.com/rt-someone) and [KohlerVG](https://github.com/KohlerVG) for [FnMacTweak](https://github.com/KohlerVG/FnMacTweak)
 - [VictorWads](https://github.com/victorwads) for external drive support
-- [f1shy-dev](https://github.com/f1shy-dev) for [fort-dl](https://github.com/f1shy-dev/fort-dl)
-- [Altermine](https://github.com/altermine) for [Update Assistant](https://github.com/altermine/FnMacAssistant/tree/update-assistant)
+- [JustPatrox](https://github.com/JustPatrox) for [FnMacInstaller](https://github.com/JustPatrox/FnMacInstaller), used by the Install section
 - [Jasonsika](https://jasonsika.com/) for the app icon
 - [xnetcat](https://github.com/xnetcat) for MacOS 26.4 support

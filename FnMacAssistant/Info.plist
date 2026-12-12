@@ -6,5 +6,9 @@
 	<string>https://isacucho.github.io/FnMacAssistant/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>4Dbxm6pTXFRQY+atXjW2kTqKHIiyMlvvnhaZfaYF3r0=</string>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>3600</integer>
 </dict>
 </plist>

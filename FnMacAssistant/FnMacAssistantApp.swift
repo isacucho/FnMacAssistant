@@ -23,7 +23,16 @@ struct FnMacAssistantApp: App {
         }
         .defaultSize(width: windowSize.width, height: windowSize.height)
         .windowResizability(.contentMinSize)
-        .windowToolbarStyle(.unifiedCompact)
+        .windowStyle(.hiddenTitleBar)
+
+        Window("Release Notes", id: "release-notes") {
+            ReleasesView()
+                .frame(minWidth: 720, minHeight: 480)
+                .background(FloatingWindowConfigurator())
+        }
+        .defaultSize(width: 780, height: 540)
+        .windowResizability(.contentMinSize)
+
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") {

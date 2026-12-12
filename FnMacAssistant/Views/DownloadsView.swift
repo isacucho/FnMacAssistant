@@ -26,119 +26,22 @@ struct DownloadsView: View {
         ZStack(alignment: .bottom) {
             ScrollView {
                 ScrollViewReader { proxy in
-                    VStack(alignment: .leading, spacing: 20) {
-                    headerSection
+                    VStack(alignment: .leading, spacing: 18) {
+                        headerSection
+                        catalogCard
+                        notesCard
 
-                glassSection {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text("Latest Version")
-                                .font(.headline)
+                        if hasActiveDownload {
                             Spacer()
-                            if ipaFetcher.isLoading {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Text(shownVersion ?? "N/A")
-                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-
-                        HStack(spacing: 10) {
-                            Text("Select IPA")
-                                .font(.system(size: 14, weight: .semibold))
-
-                            if ipaFetcher.isLoading {
-                                Text("Loading...")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                                    .frame(width: ipaPickerWidth, alignment: .leading)
-                            } else {
-                                Picker("Select IPA", selection: $ipaFetcher.selectedIPA) {
-                                    if ipaFetcher.availableIPAs.isEmpty {
-                                        Text("No IPA available")
-                                            .tag(Optional<IPAFetcher.IPAInfo>.none)
-                                    } else {
-                                        ForEach(ipaFetcher.availableIPAs) { ipa in
-                                            Text(ipa.name).tag(Optional(ipa))
-                                        }
-                                    }
-                                }
-                                .labelsHidden()
-                                .font(.system(size: 14, weight: .semibold))
-                                .pickerStyle(.menu)
-                                .frame(width: ipaPickerWidth, alignment: .leading)
-                            }
-
-                            Spacer()
-
-                            Button {
-                                Task { await refreshIPAs() }
-                            } label: {
-                                Label("Refresh", systemImage: "arrow.clockwise")
-                            }
-                            .buttonStyle(.bordered)
-                            .disabled(ipaFetcher.isLoading)
-                        }
-
-                        if let pathLabel = downloadPathLabel {
-                            Text("Current download path: \(pathLabel)")
-                                .font(.system(size: 12))
-                                .foregroundColor(.secondary)
-                                .textSelection(.enabled)
+                                .frame(height: downloadBubbleHeight + 24)
+                                .id(downloadSpacerID)
                         }
                     }
-                }
+                    .padding(24)
+                    .frame(maxWidth: 1080, alignment: .leading)
                     .onAppear {
                         Task { await refreshIPAs() }
                     }
-
-                    if let ipa = ipaFetcher.selectedIPA {
-                        glassSection {
-                            ScrollView {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    Text(ipa.name)
-                                        .font(.title3)
-                                        .bold()
-
-                                    Text(ipaDescription(for: ipa))
-                                        .font(.system(size: 15))
-                                        .foregroundColor(.primary)
-                                        .lineSpacing(4)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.trailing, 6)
-                            }
-                            .scrollIndicators(.visible)
-                            .frame(maxHeight: 240)
-                        }
-                    } else {
-                        Text("No IPA selected")
-                            .foregroundColor(.secondary)
-                    }
-
-                    if let ipa = ipaFetcher.selectedIPA {
-                        Button {
-                            Task { await handleDownloadRequest(for: ipa) }
-                        } label: {
-                            Label("Download", systemImage: "arrow.down.circle.fill")
-                                .font(.system(size: 18, weight: .semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
-                        }
-                        .prominentActionButton()
-                        .padding(.horizontal, 8)
-                        .padding(.bottom, 8)
-                    }
-
-                    if hasActiveDownload {
-                        Spacer()
-                            .frame(height: downloadBubbleHeight + 24)
-                            .id(downloadSpacerID)
-                    }
-                    }
-                    .padding(24)
                     .onChange(of: hasActiveDownload) { _, active in
                         guard active else {
                             didAutoScrollToDownload = false
@@ -188,23 +91,176 @@ struct DownloadsView: View {
     private var headerSection: some View {
         HStack(alignment: .center, spacing: 12) {
             ZStack {
-                Circle()
-                    .fill(Color.accentColor.opacity(0.15))
-                    .frame(width: 42, height: 42)
-                Image(systemName: "square.and.arrow.down.fill")
-                    .foregroundColor(.accentColor)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.accentColor, Color.purple],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 40, height: 40)
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(.white)
             }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("IPA Downloads")
-                    .font(.largeTitle)
-                    .bold()
-                Text(ipaFetcher.isLoading ? "Loading releases…" : "Ready")
-                    .font(.caption)
+                    .font(.title2.weight(.bold))
+                Text(ipaFetcher.isLoading ? "Loading releases…" : "Pick a Fortnite IPA and download it to your Mac.")
+                    .font(.system(size: 12))
                     .foregroundColor(.secondary)
             }
 
             Spacer()
+
+            Button {
+                Task { await refreshIPAs() }
+            } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(.bordered)
+            .disabled(ipaFetcher.isLoading)
+        }
+    }
+
+    private var catalogCard: some View {
+        card {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    cardIcon("shippingbox.fill", color: .accentColor)
+                    Text("Catalog")
+                        .font(.system(size: 16, weight: .semibold))
+                    Spacer()
+                    HStack(spacing: 6) {
+                        Text("Latest")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.secondary)
+                        if ipaFetcher.isLoading {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text(shownVersion ?? "N/A")
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(Capsule(style: .continuous).fill(Color.accentColor.opacity(0.14)))
+                                .overlay(Capsule(style: .continuous).stroke(Color.accentColor.opacity(0.35), lineWidth: 1))
+                        }
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Text("Select IPA")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.secondary)
+
+                    if ipaFetcher.isLoading {
+                        Text("Loading…")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(.secondary)
+                            .frame(width: ipaPickerWidth, alignment: .leading)
+                    } else {
+                        StyledMenu(
+                            title: ipaFetcher.selectedIPA?.name ?? "No IPA available",
+                            systemImage: "doc.zipper",
+                            minWidth: ipaPickerWidth,
+                            items: ipaMenuItems
+                        )
+                        .frame(width: ipaPickerWidth, alignment: .leading)
+                        .disabled(ipaFetcher.availableIPAs.isEmpty)
+                    }
+
+                    Spacer()
+                }
+
+                if let pathLabel = downloadPathLabel {
+                    HStack(spacing: 6) {
+                        Image(systemName: "folder")
+                            .font(.system(size: 11))
+                        Text("Current download path: \(pathLabel)")
+                            .font(.system(size: 12))
+                            .textSelection(.enabled)
+                    }
+                    .foregroundColor(.secondary)
+                }
+            }
+        }
+    }
+
+    private var ipaMenuItems: [StyledMenuItem] {
+        ipaFetcher.availableIPAs.map { ipa in
+            StyledMenuItem(
+                id: ipa.id,
+                title: ipa.name,
+                isSelected: ipaFetcher.selectedIPA == ipa
+            ) {
+                ipaFetcher.selectedIPA = ipa
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var notesCard: some View {
+        if let ipa = ipaFetcher.selectedIPA {
+            card {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 10) {
+                        cardIcon("doc.text.fill", color: .purple)
+                        Text(ipa.name)
+                            .font(.system(size: 16, weight: .semibold))
+                            .lineLimit(1)
+                        Spacer()
+                    }
+
+                    ScrollView {
+                        Text(ipaDescription(for: ipa))
+                            .font(.system(size: 13))
+                            .foregroundColor(.primary)
+                            .lineSpacing(4)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.trailing, 6)
+                    }
+                    .scrollIndicators(.visible)
+                    .frame(maxHeight: 220)
+
+                    HStack(spacing: 10) {
+                        Button {
+                            Task { await handleDownloadRequest(for: ipa) }
+                        } label: {
+                            Label("Download", systemImage: "arrow.down.circle.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .lineLimit(1)
+                                .frame(minWidth: 150)
+                        }
+                        .prominentActionButton(large: true)
+
+                        Spacer()
+                    }
+                }
+            }
+        } else {
+            card {
+                HStack(spacing: 10) {
+                    cardIcon("questionmark.folder.fill", color: .secondary)
+                    Text("No IPA selected")
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                    Spacer()
+                }
+            }
+        }
+    }
+
+    private func cardIcon(_ systemImage: String, color: Color) -> some View {
+        ZStack {
+            Circle()
+                .fill(color.opacity(0.16))
+                .frame(width: 24, height: 24)
+            Image(systemName: systemImage)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(color)
         }
     }
 
@@ -409,15 +465,14 @@ struct DownloadsView: View {
                 }
             }
         }
-        .padding()
+        .padding(18)
         .frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(Color.white.opacity(0.1))
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.white.opacity(0.08))
         )
-        .shadow(radius: 8)
+        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
     }
 
     // MARK: - IPA Descriptions
@@ -452,18 +507,24 @@ struct DownloadsView: View {
         return (try? AttributedString(mutable, including: \.foundation)) ?? AttributedString(text)
     }
 
-    @ViewBuilder
-    private func glassSection<Content: View>(
+    private func card<Content: View>(
         @ViewBuilder content: () -> Content
     ) -> some View {
         content()
-            .padding(16)
+            .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(
+                LinearGradient(
+                    colors: [Color.accentColor.opacity(0.10), .clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(Color.white.opacity(0.1))
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color.white.opacity(0.08))
             )
     }
 }

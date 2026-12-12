@@ -11,8 +11,6 @@ import Combine
 
 final class FortniteContainerLocator: ObservableObject {
     static let requestAutoDetectionNotification = Notification.Name("FnMacAssistantRequestContainerAutoDetection")
-    static let resumeUpdateAssistantNotification = Notification.Name("FnMacAssistantResumeUpdateAssistant")
-    static let resumeGameAssetsDownloadNotification = Notification.Name("FnMacAssistantResumeGameAssetsDownload")
     static let requestAutoDetectionWorkflowKey = "workflow"
 
     static let containerAccessGuidance = """

@@ -14,15 +14,11 @@ struct FAQView: View {
         FAQItem(
             question: "I'm getting a connection or storage error when opening Fortnite.",
             answer: """
-To fix this, you need to download the game data using FnMacAssistant.
+Fortnite downloads its game data in game the first time it opens.
 
-1. Open FnMacAssistant and select the "Update Assistant" tab.
-2. Click on 'Start Update'.
-3. Don't touch anything. FnMacAssistant will open and close Fortnite, and start the download automatically.
-4. If the update assistant is not working properly, manually close and re-open fortnite. 
-5. Wait for the download to complete, and once it's done open the game. 
-
-You can also install the data using the "Game Assets" tab.
+1. Make sure Fortnite is installed from the Install section or patched in the Patch section.
+2. Open Fortnite and let it finish downloading its content. Keep the window open until the download completes.
+3. If the error persists, use "Repair installed Fortnite" in the Install section (installer copies) or apply the patch again (sideloaded copies).
 """
         ),
         FAQItem(
@@ -30,11 +26,15 @@ You can also install the data using the "Game Assets" tab.
             answer: """
 Follow these steps to update Fortnite:
 
+Installer copies (Install section):
+1. Download the updated IPA from the Install section.
+2. Click 'Install IPA'. The existing Fortnite.app is replaced and game data is kept.
+
+Sideloaded copies (Patch section):
 1. Download the updated IPA.
 2. Install it through PlumeImpactor or Sideloadly using the same Apple ID you used previously.
-3. On FnMacAssistant, go to the 'Patch' tab and click on 'Apply Patch'.
-4. If prompted, go to 'System Settings > Privacy & Security', scroll down and click on 'Open Anyway'
-5. Download game files through the Update Assistant or the Game Assets tab.
+3. On FnMacAssistant, go to the 'Patch' section and click on 'Apply Patch'.
+4. If prompted, go to 'System Settings > Privacy & Security', scroll down and click on 'Open Anyway'.
 """
         ),
         FAQItem(
@@ -67,7 +67,7 @@ This usually means your macOS version isn't supported. Update macOS and try agai
         FAQItem(
             question: "What's the difference between the IPAs?",
             answer: """
-You can see what each IPA contains when selecting it in the 'IPA Downloads' tab.
+You can see what each IPA contains when selecting it in the Install section.
 """
         )
     ]

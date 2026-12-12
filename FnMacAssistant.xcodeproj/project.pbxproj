@@ -11,16 +11,12 @@
 		3008A9122EBD2FCC00647857 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3008A90B2EBD2FCC00647857 /* Assets.xcassets */; };
 		3008A9192EBD302D00647857 /* DownloadItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008A9182EBD302400647857 /* DownloadItem.swift */; };
 		3008A91B2EBD303A00647857 /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008A91A2EBD303300647857 /* DownloadManager.swift */; };
-		3008A91F2EBD308A00647857 /* DownloadRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008A91E2EBD308200647857 /* DownloadRowView.swift */; };
 		3008A9212EBD30AE00647857 /* FileHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008A9202EBD309200647857 /* FileHelper.swift */; };
 		3008A9232EBD30D600647857 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008A9222EBD30D600647857 /* ContentView.swift */; };
-		3008A9252EBD825900647857 /* DownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008A9242EBD825300647857 /* DownloadsView.swift */; };
 		3008A9272EBD827800647857 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008A9262EBD827300647857 /* SettingsView.swift */; };
 		3008A9292EBD8B5400647857 /* IPASource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008A9282EBD8B4E00647857 /* IPASource.swift */; };
 		3008A92B2EBD8B6500647857 /* IPAFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008A92A2EBD8B6100647857 /* IPAFetcher.swift */; };
 		3008B0012F7E100100647857 /* DataManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008B0002F7E100100647857 /* DataManagementView.swift */; };
-		300F26D42F1492CF00A997A6 /* FortDLManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 300F26D32F1492CF00A997A6 /* FortDLManager.swift */; };
-		300F26D62F1492EF00A997A6 /* GameAssetsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 300F26D52F1492EB00A997A6 /* GameAssetsView.swift */; };
 		3050F8D52F58FBF4003AD138 /* FnMac.icon in Resources */ = {isa = PBXBuildFile; fileRef = 3050F8D42F58FBF4003AD138 /* FnMac.icon */; };
 		3057B9B72F33E7C800C9B3E1 /* NotificationHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3057B9B62F33E7C800C9B3E1 /* NotificationHelper.swift */; };
 		307A824E2EC3CBFC0004CD9B /* PatchManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 307A824D2EC3CBFC0004CD9B /* PatchManager.swift */; };
@@ -30,42 +26,52 @@
 		309C6DDF2F4519F000AF0302 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 309C6DDE2F4519F000AF0302 /* Sparkle */; };
 		30B103A12F7D2A7B00C4A1F1 /* FortniteContainerWriteGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30B103A02F7D2A7B00C4A1F1 /* FortniteContainerWriteGuard.swift */; };
 		30C9CF0C2F3BBF2900A7EE45 /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30C9CF0B2F3BBF2900A7EE45 /* UpdateChecker.swift */; };
-		30DCDF532F226EF2000D6758 /* fort-dl in Copy Files */ = {isa = PBXBuildFile; fileRef = 30DCDF512F226E8F000D6758 /* fort-dl */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		30DCE0012F7E1002000D6758 /* DataManagementManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30DCE0002F7E1002000D6758 /* DataManagementManager.swift */; };
-		31A1B2012F7A000100C0A101 /* UpdateAssistantView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31A1B2012F7A000100C0A001 /* UpdateAssistantView.swift */; };
-		31A1B2012F7A000100C0A102 /* UpdateAssistantManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31A1B2012F7A000100C0A002 /* UpdateAssistantManager.swift */; };
 		31B2C3012F90000100C0A002 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B2C3012F90000100C0A001 /* HomeView.swift */; };
+		F39855FA4CC6C899AAD32818 /* InstallTransaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = F38E87B533F31CB282F68B9F /* InstallTransaction.swift */; };
+		F31F39F2405CD480DBBA4D84 /* IPADownload.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3BD02F11ABBDFAC8EC0B3A6 /* IPADownload.swift */; };
+		F3268501F619E1F9A36B301C /* SupportedBuilds.swift in Sources */ = {isa = PBXBuildFile; fileRef = F382797203D71434BDE71A3E /* SupportedBuilds.swift */; };
+		F3F377D819CC32E619CEC833 /* ExperimentalIPA.swift in Sources */ = {isa = PBXBuildFile; fileRef = F319F48544227AF6606FE2D0 /* ExperimentalIPA.swift */; };
+		F3483B24441215489C9C9BE6 /* OptionalDylibs.swift in Sources */ = {isa = PBXBuildFile; fileRef = F314B0987214EFB9B5EA26D7 /* OptionalDylibs.swift */; };
+		F3DC180DB72020DA39345781 /* AdapterLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A348C186D3CF813A374781 /* AdapterLoader.swift */; };
+		F380B445501C67C7DB6A8D43 /* ReleaseUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = F34AEB0D62D69363FB17FCB8 /* ReleaseUpdater.swift */; };
+		F3009D26EEE7892DADF9574F /* InstalledGameRepair.swift in Sources */ = {isa = PBXBuildFile; fileRef = F31D50B3091DAE92A0434890 /* InstalledGameRepair.swift */; };
+		F3240AFDC2DD433A23B41D9B /* InstalledRuntimeUpdate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F329A8A72AF38A236239D81F /* InstalledRuntimeUpdate.swift */; };
+		F33BF7AA06AF23D2AAD065DA /* CompatibilityRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = F31DE1A7C77EFC18A9E5ED80 /* CompatibilityRuntime.swift */; };
+		F375C210117DC99BCDD8993D /* GameDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = F36779E8BF3FC03B25E24597 /* GameDiagnostics.swift */; };
+		F30D483D8CD801B5BBE7733D /* Installer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F376955AA8174388778E8017 /* Installer.swift */; };
+		F31275D2E72D8F0E8DA558F4 /* Options.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3E385CEBED527D07568F1F4 /* Options.swift */; };
+		F38F8933316339084EC09740 /* FortniteInstallKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3CD8723CEFF5EE4EDBD7279 /* FortniteInstallKind.swift */; };
+		F3585385FE9F466339F54A48 /* InstallerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F91E6BF0BE5B1D576E11EB /* InstallerService.swift */; };
+		F39E344F0CB119133DF22761 /* InstallerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3432A63179D6C52D09B1599 /* InstallerView.swift */; };
+		A7E30001000000000000F002 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E30001000000000000F001 /* LibraryView.swift */; };
+		A7E30001000000000000F004 /* ReleasesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E30001000000000000F003 /* ReleasesView.swift */; };
+		A7E30001000000000000F006 /* ReleaseNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E30001000000000000F005 /* ReleaseNotes.swift */; };
+		A7C1E0F1A2B3C4D5E6F70002 /* StyledMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C1E0F1A2B3C4D5E6F70001 /* StyledMenu.swift */; };
+		F3D38E5FE94A1B0592F14E98 /* TopBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = F31F78A30AB133B9A8E555ED /* TopBar.swift */; };
+		F3C3733A7A66F0D87E961D17 /* DownloadTrayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F38E337BDE8DF4C79D75C434 /* DownloadTrayView.swift */; };
+		F3C2CE56556827B8C87FC643 /* TestedIPAs in Resources */ = {isa = PBXBuildFile; fileRef = F3084605F2687913671D1749 /* TestedIPAs */; };
+		F3BAAE981B093AE242D1C49F /* UpdatePublicKey.bin in Resources */ = {isa = PBXBuildFile; fileRef = F3991C61369B4AC610490835 /* UpdatePublicKey.bin */; };
+		F351578D9E61442446767268 /* UpdatePublicKey-macbook.bin in Resources */ = {isa = PBXBuildFile; fileRef = F31E7E877E403F7232BF6DED /* UpdatePublicKey-macbook.bin */; };
+		F37B91F9464D9E31F056CA99 /* Launcher.jpg in Resources */ = {isa = PBXBuildFile; fileRef = F3CBA81FC11980946BA9D756 /* Launcher.jpg */; };
+		F3B8ED49DB13C71213390CB8 /* Hammer.jpg in Resources */ = {isa = PBXBuildFile; fileRef = F34774CF3AD64817D71A4D73 /* Hammer.jpg */; };
+		3008A91F2EBD308A00647857 /* DownloadRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008A91E2EBD308200647857 /* DownloadRowView.swift */; };
+		3008A9252EBD825900647857 /* DownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008A9242EBD825300647857 /* DownloadsView.swift */; };
+		A1F3E0000000000000000001 /* FeedbackLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F3E0000000000000000002 /* FeedbackLink.swift */; };
 /* End PBXBuildFile section */
 
-/* Begin PBXCopyFilesBuildPhase section */
-		30E6109D2F1215FC00A0C310 /* Copy Files */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 6;
-			files = (
-				30DCDF532F226EF2000D6758 /* fort-dl in Copy Files */,
-			);
-			name = "Copy Files";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		3008A90B2EBD2FCC00647857 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		3008A90D2EBD2FCC00647857 /* FnMacAssistantApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FnMacAssistantApp.swift; sourceTree = "<group>"; };
 		3008A9182EBD302400647857 /* DownloadItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadItem.swift; sourceTree = "<group>"; };
 		3008A91A2EBD303300647857 /* DownloadManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadManager.swift; sourceTree = "<group>"; };
-		3008A91E2EBD308200647857 /* DownloadRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadRowView.swift; sourceTree = "<group>"; };
 		3008A9202EBD309200647857 /* FileHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileHelper.swift; sourceTree = "<group>"; };
 		3008A9222EBD30D600647857 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
-		3008A9242EBD825300647857 /* DownloadsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsView.swift; sourceTree = "<group>"; };
 		3008A9262EBD827300647857 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		3008A9282EBD8B4E00647857 /* IPASource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPASource.swift; sourceTree = "<group>"; };
 		3008A92A2EBD8B6100647857 /* IPAFetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPAFetcher.swift; sourceTree = "<group>"; };
 		3008B0002F7E100100647857 /* DataManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataManagementView.swift; sourceTree = "<group>"; };
-		300F26D32F1492CF00A997A6 /* FortDLManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FortDLManager.swift; sourceTree = "<group>"; };
-		300F26D52F1492EB00A997A6 /* GameAssetsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameAssetsView.swift; sourceTree = "<group>"; };
 		3050F8D42F58FBF4003AD138 /* FnMac.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = FnMac.icon; sourceTree = "<group>"; };
 		3050F8D62F58FBFA003AD138 /* FnMacAssistant.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FnMacAssistant.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3057B9B62F33E7C800C9B3E1 /* NotificationHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationHelper.swift; sourceTree = "<group>"; };
@@ -76,11 +82,38 @@
 		309947AE2EC3ADFE008B1F2A /* PatchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PatchView.swift; sourceTree = "<group>"; };
 		30B103A02F7D2A7B00C4A1F1 /* FortniteContainerWriteGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FortniteContainerWriteGuard.swift; sourceTree = "<group>"; };
 		30C9CF0B2F3BBF2900A7EE45 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
-		30DCDF512F226E8F000D6758 /* fort-dl */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; path = "fort-dl"; sourceTree = "<group>"; };
 		30DCE0002F7E1002000D6758 /* DataManagementManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataManagementManager.swift; sourceTree = "<group>"; };
-		31A1B2012F7A000100C0A001 /* UpdateAssistantView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateAssistantView.swift; sourceTree = "<group>"; };
-		31A1B2012F7A000100C0A002 /* UpdateAssistantManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateAssistantManager.swift; sourceTree = "<group>"; };
 		31B2C3012F90000100C0A001 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		F38E87B533F31CB282F68B9F /* InstallTransaction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallTransaction.swift; sourceTree = "<group>"; };
+		F3BD02F11ABBDFAC8EC0B3A6 /* IPADownload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPADownload.swift; sourceTree = "<group>"; };
+		F382797203D71434BDE71A3E /* SupportedBuilds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportedBuilds.swift; sourceTree = "<group>"; };
+		F319F48544227AF6606FE2D0 /* ExperimentalIPA.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentalIPA.swift; sourceTree = "<group>"; };
+		F314B0987214EFB9B5EA26D7 /* OptionalDylibs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OptionalDylibs.swift; sourceTree = "<group>"; };
+		F3A348C186D3CF813A374781 /* AdapterLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdapterLoader.swift; sourceTree = "<group>"; };
+		F34AEB0D62D69363FB17FCB8 /* ReleaseUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseUpdater.swift; sourceTree = "<group>"; };
+		F31D50B3091DAE92A0434890 /* InstalledGameRepair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstalledGameRepair.swift; sourceTree = "<group>"; };
+		F329A8A72AF38A236239D81F /* InstalledRuntimeUpdate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstalledRuntimeUpdate.swift; sourceTree = "<group>"; };
+		F31DE1A7C77EFC18A9E5ED80 /* CompatibilityRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompatibilityRuntime.swift; sourceTree = "<group>"; };
+		F36779E8BF3FC03B25E24597 /* GameDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameDiagnostics.swift; sourceTree = "<group>"; };
+		F376955AA8174388778E8017 /* Installer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Installer.swift; sourceTree = "<group>"; };
+		F3E385CEBED527D07568F1F4 /* Options.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Options.swift; sourceTree = "<group>"; };
+		F3CD8723CEFF5EE4EDBD7279 /* FortniteInstallKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FortniteInstallKind.swift; sourceTree = "<group>"; };
+		F3F91E6BF0BE5B1D576E11EB /* InstallerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallerService.swift; sourceTree = "<group>"; };
+		F3432A63179D6C52D09B1599 /* InstallerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallerView.swift; sourceTree = "<group>"; };
+		A7E30001000000000000F001 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
+		A7E30001000000000000F003 /* ReleasesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleasesView.swift; sourceTree = "<group>"; };
+		A7E30001000000000000F005 /* ReleaseNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseNotes.swift; sourceTree = "<group>"; };
+		A7C1E0F1A2B3C4D5E6F70001 /* StyledMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyledMenu.swift; sourceTree = "<group>"; };
+		F31F78A30AB133B9A8E555ED /* TopBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopBar.swift; sourceTree = "<group>"; };
+		F38E337BDE8DF4C79D75C434 /* DownloadTrayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadTrayView.swift; sourceTree = "<group>"; };
+		F3084605F2687913671D1749 /* TestedIPAs */ = {isa = PBXFileReference; lastKnownFileType = folder; path = TestedIPAs; sourceTree = "<group>"; };
+		F3991C61369B4AC610490835 /* UpdatePublicKey.bin */ = {isa = PBXFileReference; lastKnownFileType = file; path = UpdatePublicKey.bin; sourceTree = "<group>"; };
+		F31E7E877E403F7232BF6DED /* UpdatePublicKey-macbook.bin */ = {isa = PBXFileReference; lastKnownFileType = file; path = "UpdatePublicKey-macbook.bin"; sourceTree = "<group>"; };
+		F3CBA81FC11980946BA9D756 /* Launcher.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Launcher.jpg; sourceTree = "<group>"; };
+		F34774CF3AD64817D71A4D73 /* Hammer.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Hammer.jpg; sourceTree = "<group>"; };
+		3008A91E2EBD308200647857 /* DownloadRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadRowView.swift; sourceTree = "<group>"; };
+		3008A9242EBD825300647857 /* DownloadsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsView.swift; sourceTree = "<group>"; };
+		A1F3E0000000000000000002 /* FeedbackLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackLink.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -107,13 +140,13 @@
 			isa = PBXGroup;
 			children = (
 				308F66E52F460C6F00D242D3 /* Info.plist */,
+				F31FDC3E193B343CDBEE19CB /* Modules */,
 				3008A9172EBD2FE900647857 /* Services */,
 				3008A9162EBD2FE100647857 /* Views */,
 				3008A9152EBD2FDA00647857 /* ViewModels */,
 				3008A9142EBD2FD100647857 /* Models */,
 				3008A90B2EBD2FCC00647857 /* Assets.xcassets */,
 				3008A90D2EBD2FCC00647857 /* FnMacAssistantApp.swift */,
-				30DCDF512F226E8F000D6758 /* fort-dl */,
 				3050F8D42F58FBF4003AD138 /* FnMac.icon */,
 			);
 			path = FnMacAssistant;
@@ -124,6 +157,7 @@
 			children = (
 				3008A9282EBD8B4E00647857 /* IPASource.swift */,
 				3008A9182EBD302400647857 /* DownloadItem.swift */,
+				A7E30001000000000000F005 /* ReleaseNotes.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -140,14 +174,17 @@
 			isa = PBXGroup;
 			children = (
 				3008B0002F7E100100647857 /* DataManagementView.swift */,
-				300F26D52F1492EB00A997A6 /* GameAssetsView.swift */,
-				31A1B2012F7A000100C0A001 /* UpdateAssistantView.swift */,
 				309947AE2EC3ADFE008B1F2A /* PatchView.swift */,
 				3008A9262EBD827300647857 /* SettingsView.swift */,
-				3008A9242EBD825300647857 /* DownloadsView.swift */,
-				3008A91E2EBD308200647857 /* DownloadRowView.swift */,
 				3008A9222EBD30D600647857 /* ContentView.swift */,
 				31B2C3012F90000100C0A001 /* HomeView.swift */,
+				F31F78A30AB133B9A8E555ED /* TopBar.swift */,
+				A7C1E0F1A2B3C4D5E6F70001 /* StyledMenu.swift */,
+				A7E30001000000000000F003 /* ReleasesView.swift */,
+				A7E30001000000000000F001 /* LibraryView.swift */,
+				F38E337BDE8DF4C79D75C434 /* DownloadTrayView.swift */,
+				3008A9242EBD825300647857 /* DownloadsView.swift */,
+				3008A91E2EBD308200647857 /* DownloadRowView.swift */,
 				307BD8BD2F33D7B100FB5A9C /* FAQView.swift */,
 			);
 			path = Views;
@@ -158,16 +195,67 @@
 			children = (
 				30DCE0002F7E1002000D6758 /* DataManagementManager.swift */,
 				30C9CF0B2F3BBF2900A7EE45 /* UpdateChecker.swift */,
-				31A1B2012F7A000100C0A002 /* UpdateAssistantManager.swift */,
-				300F26D32F1492CF00A997A6 /* FortDLManager.swift */,
 				30B103A02F7D2A7B00C4A1F1 /* FortniteContainerWriteGuard.swift */,
 				308A54732EC78BFC00D136F6 /* FortniteContainerLocator.swift */,
 				307A824D2EC3CBFC0004CD9B /* PatchManager.swift */,
 				3057B9B62F33E7C800C9B3E1 /* NotificationHelper.swift */,
 				3008A9202EBD309200647857 /* FileHelper.swift */,
+				A1F3E0000000000000000002 /* FeedbackLink.swift */,
 				3008A91A2EBD303300647857 /* DownloadManager.swift */,
 			);
 			path = Services;
+			sourceTree = "<group>";
+		};
+		F31FDC3E193B343CDBEE19CB /* Modules */ = {
+			isa = PBXGroup;
+			children = (
+				F3BB5F983553B3CAA85237C6 /* Installer */,
+			);
+			path = Modules;
+			sourceTree = "<group>";
+		};
+		F3BB5F983553B3CAA85237C6 /* Installer */ = {
+			isa = PBXGroup;
+			children = (
+				F383791AAA3ABE9C740744D1 /* Core */,
+				F30ABC3EB6DE2FF40948B036 /* Resources */,
+				F3CD8723CEFF5EE4EDBD7279 /* FortniteInstallKind.swift */,
+				F3F91E6BF0BE5B1D576E11EB /* InstallerService.swift */,
+				F3432A63179D6C52D09B1599 /* InstallerView.swift */,
+			);
+			path = Installer;
+			sourceTree = "<group>";
+		};
+		F383791AAA3ABE9C740744D1 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				F38E87B533F31CB282F68B9F /* InstallTransaction.swift */,
+				F3BD02F11ABBDFAC8EC0B3A6 /* IPADownload.swift */,
+				F382797203D71434BDE71A3E /* SupportedBuilds.swift */,
+				F319F48544227AF6606FE2D0 /* ExperimentalIPA.swift */,
+				F314B0987214EFB9B5EA26D7 /* OptionalDylibs.swift */,
+				F3A348C186D3CF813A374781 /* AdapterLoader.swift */,
+				F34AEB0D62D69363FB17FCB8 /* ReleaseUpdater.swift */,
+				F31D50B3091DAE92A0434890 /* InstalledGameRepair.swift */,
+				F329A8A72AF38A236239D81F /* InstalledRuntimeUpdate.swift */,
+				F31DE1A7C77EFC18A9E5ED80 /* CompatibilityRuntime.swift */,
+				F36779E8BF3FC03B25E24597 /* GameDiagnostics.swift */,
+				F376955AA8174388778E8017 /* Installer.swift */,
+				F3E385CEBED527D07568F1F4 /* Options.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		F30ABC3EB6DE2FF40948B036 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				F3084605F2687913671D1749 /* TestedIPAs */,
+				F3991C61369B4AC610490835 /* UpdatePublicKey.bin */,
+				F31E7E877E403F7232BF6DED /* UpdatePublicKey-macbook.bin */,
+				F3CBA81FC11980946BA9D756 /* Launcher.jpg */,
+				F34774CF3AD64817D71A4D73 /* Hammer.jpg */,
+			);
+			path = Resources;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -180,7 +268,7 @@
 				3008A8EA2EBD2D8800647857 /* Sources */,
 				3008A8EB2EBD2D8800647857 /* Frameworks */,
 				3008A8EC2EBD2D8800647857 /* Resources */,
-				30E6109D2F1215FC00A0C310 /* Copy Files */,
+				F33779A31F2B988985CD18E5 /* Build Installer Template */,
 			);
 			buildRules = (
 			);
@@ -238,36 +326,83 @@
 			files = (
 				3050F8D52F58FBF4003AD138 /* FnMac.icon in Resources */,
 				3008A9122EBD2FCC00647857 /* Assets.xcassets in Resources */,
+				F3C2CE56556827B8C87FC643 /* TestedIPAs in Resources */,
+				F3BAAE981B093AE242D1C49F /* UpdatePublicKey.bin in Resources */,
+				F351578D9E61442446767268 /* UpdatePublicKey-macbook.bin in Resources */,
+				F37B91F9464D9E31F056CA99 /* Launcher.jpg in Resources */,
+				F3B8ED49DB13C71213390CB8 /* Hammer.jpg in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		F33779A31F2B988985CD18E5 /* Build Installer Template */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Installer Template";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Scripts/build-installer-template.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		3008A8EA2EBD2D8800647857 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				31A1B2012F7A000100C0A102 /* UpdateAssistantManager.swift in Sources */,
-				31A1B2012F7A000100C0A101 /* UpdateAssistantView.swift in Sources */,
 				3057B9B72F33E7C800C9B3E1 /* NotificationHelper.swift in Sources */,
 				3008B0012F7E100100647857 /* DataManagementView.swift in Sources */,
 				3008A92B2EBD8B6500647857 /* IPAFetcher.swift in Sources */,
 				3008A9292EBD8B5400647857 /* IPASource.swift in Sources */,
-				3008A91F2EBD308A00647857 /* DownloadRowView.swift in Sources */,
 				3008A9272EBD827800647857 /* SettingsView.swift in Sources */,
 				307A824E2EC3CBFC0004CD9B /* PatchManager.swift in Sources */,
 				3008A9232EBD30D600647857 /* ContentView.swift in Sources */,
 				31B2C3012F90000100C0A002 /* HomeView.swift in Sources */,
-				300F26D62F1492EF00A997A6 /* GameAssetsView.swift in Sources */,
-				3008A9252EBD825900647857 /* DownloadsView.swift in Sources */,
 				307BD8BE2F33D7B100FB5A9C /* FAQView.swift in Sources */,
 				3008A9112EBD2FCC00647857 /* FnMacAssistantApp.swift in Sources */,
+				F39855FA4CC6C899AAD32818 /* InstallTransaction.swift in Sources */,
+				F31F39F2405CD480DBBA4D84 /* IPADownload.swift in Sources */,
+				F3268501F619E1F9A36B301C /* SupportedBuilds.swift in Sources */,
+				F3F377D819CC32E619CEC833 /* ExperimentalIPA.swift in Sources */,
+				F3483B24441215489C9C9BE6 /* OptionalDylibs.swift in Sources */,
+				F3DC180DB72020DA39345781 /* AdapterLoader.swift in Sources */,
+				F380B445501C67C7DB6A8D43 /* ReleaseUpdater.swift in Sources */,
+				F3009D26EEE7892DADF9574F /* InstalledGameRepair.swift in Sources */,
+				F3240AFDC2DD433A23B41D9B /* InstalledRuntimeUpdate.swift in Sources */,
+				F33BF7AA06AF23D2AAD065DA /* CompatibilityRuntime.swift in Sources */,
+				F375C210117DC99BCDD8993D /* GameDiagnostics.swift in Sources */,
+				F30D483D8CD801B5BBE7733D /* Installer.swift in Sources */,
+				F31275D2E72D8F0E8DA558F4 /* Options.swift in Sources */,
+				F38F8933316339084EC09740 /* FortniteInstallKind.swift in Sources */,
+				F3585385FE9F466339F54A48 /* InstallerService.swift in Sources */,
+				F39E344F0CB119133DF22761 /* InstallerView.swift in Sources */,
+				F3D38E5FE94A1B0592F14E98 /* TopBar.swift in Sources */,
+				A7C1E0F1A2B3C4D5E6F70002 /* StyledMenu.swift in Sources */,
+				A7E30001000000000000F006 /* ReleaseNotes.swift in Sources */,
+				A7E30001000000000000F004 /* ReleasesView.swift in Sources */,
+				A7E30001000000000000F002 /* LibraryView.swift in Sources */,
+				F3C3733A7A66F0D87E961D17 /* DownloadTrayView.swift in Sources */,
+				3008A91F2EBD308A00647857 /* DownloadRowView.swift in Sources */,
+				3008A9252EBD825900647857 /* DownloadsView.swift in Sources */,
 				309947AF2EC3ADFE008B1F2A /* PatchView.swift in Sources */,
 				308A54742EC78BFC00D136F6 /* FortniteContainerLocator.swift in Sources */,
 				3008A9192EBD302D00647857 /* DownloadItem.swift in Sources */,
 				3008A9212EBD30AE00647857 /* FileHelper.swift in Sources */,
-				300F26D42F1492CF00A997A6 /* FortDLManager.swift in Sources */,
+				A1F3E0000000000000000001 /* FeedbackLink.swift in Sources */,
 				30B103A12F7D2A7B00C4A1F1 /* FortniteContainerWriteGuard.swift in Sources */,
 				30C9CF0C2F3BBF2900A7EE45 /* UpdateChecker.swift in Sources */,
 				30DCE0012F7E1002000D6758 /* DataManagementManager.swift in Sources */,
@@ -421,6 +556,7 @@
 				DEVELOPMENT_TEAM = Q662HCB3TY;
 				ENABLE_APP_INTENTS_METADATA_GENERATION = NO;
 				ENABLE_APP_SANDBOX = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
@@ -439,7 +575,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.1;
-				MARKETING_VERSION = 2.1.1;
+				MARKETING_VERSION = 3.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.isacucho.FnMacAssistant;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -474,6 +610,7 @@
 				DEVELOPMENT_TEAM = Q662HCB3TY;
 				ENABLE_APP_INTENTS_METADATA_GENERATION = NO;
 				ENABLE_APP_SANDBOX = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
@@ -492,7 +629,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.1;
-				MARKETING_VERSION = 2.1.1;
+				MARKETING_VERSION = 3.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.isacucho.FnMacAssistant;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;

@@ -19,8 +19,6 @@ struct SettingsView: View {
     @State private var deleteExtrasErrorMessage: String?
     @State private var didAttemptInitialContainerDetection = false
     @AppStorage("notificationsEnabled") private var notificationsEnabled = true
-    @AppStorage("fortdlUseDownloadOnly") private var fortdlUseDownloadOnly = true
-    @AppStorage("fortdlGameDataDownloadPath") private var fortdlGameDataDownloadPath = ""
     @AppStorage("appTempFolderPath") private var appTempFolderPath = ""
     @AppStorage("startupSidebarSection") private var startupSidebarSectionRaw = SidebarSection.home.rawValue
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
@@ -74,55 +72,6 @@ struct SettingsView: View {
                                     Button("Reset to Default") {
                                         downloadManager.resetDownloadFolder()
                                     }
-                                }
-                            }
-                        }
-
-                        glassSection {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("fort-dl Settings")
-                                    .font(.headline)
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("Game Data Download Path")
-                                        .font(.subheadline)
-
-                                    Text("Current selected path: \(fortdlCurrentPathLabel)")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(.secondary)
-                                        .textSelection(.enabled)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-
-                                HStack(spacing: 12) {
-                                    Button("Change Path…") {
-                                        let panel = NSOpenPanel()
-                                        panel.title = "Select fort-dl Game Data Download Path"
-                                        panel.message = "Choose where fort-dl should save game data downloads."
-                                        panel.canChooseDirectories = true
-                                        panel.canChooseFiles = false
-                                        panel.allowsMultipleSelection = false
-                                        panel.prompt = "Select"
-
-                                        if panel.runModal() == .OK, let url = panel.url {
-                                            fortdlGameDataDownloadPath = url.path
-                                        }
-                                    }
-
-                                    Button("Use Default ($CONTAINER)") {
-                                        fortdlGameDataDownloadPath = ""
-                                    }
-                                }
-
-                                Divider()
-
-                                Toggle("Install assets to ChunkDownload only", isOn: $fortdlUseDownloadOnly)
-
-                                if !fortdlUseDownloadOnly {
-                                    Text("Warning: Having this disabled can cause the data to temporarily use about double the storage space while downloading and installing.")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(.orange)
-                                        .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                         }
@@ -505,19 +454,10 @@ You can disable them at any time.
         downloadManager.resetDownloadFolder()
         containerLocator.resetContainer()
 
-        let fortDL = FortDLManager.shared
-        fortDL.useManualManifest = false
-        fortDL.manualManifestID = ""
-        fortDL.setManualManifestEnabled(false)
-
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: "defaultDownloadFolderPath")
         defaults.removeObject(forKey: "FortniteContainerPath")
-        defaults.removeObject(forKey: "fortdlManualManifestID")
-        defaults.removeObject(forKey: "fortdlUseDownloadOnly")
-        defaults.removeObject(forKey: "fortdlGameDataDownloadPath")
         defaults.removeObject(forKey: "appTempFolderPath")
-        defaults.removeObject(forKey: "updateAssistantTempFolderPath")
         defaults.removeObject(forKey: "notificationsEnabled")
         defaults.removeObject(forKey: "startupSidebarSection")
         defaults.removeObject(forKey: "brCosmeticsWarningDisabled")
@@ -525,13 +465,6 @@ You can disable them at any time.
         defaults.removeObject(forKey: "brCosmeticsWarnedRocketRacing")
         defaults.removeObject(forKey: "brCosmeticsWarnedCreative")
         defaults.removeObject(forKey: "brCosmeticsWarnedFestival")
-    }
-
-    private var fortdlCurrentPathLabel: String {
-        if fortdlGameDataDownloadPath.isEmpty {
-            return "$CONTAINER/Data/Documents/FortniteGame/PersistentDownloadDir"
-        }
-        return fortdlGameDataDownloadPath
     }
 
     private var appTempPathLabel: String {
