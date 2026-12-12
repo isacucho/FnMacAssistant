@@ -74,7 +74,7 @@ struct DownloadTrayView: View {
                 Button {
                     openWindow(id: "release-notes")
                 } label: {
-                    Text("FnMacAssistant \(sparkleUpdater.currentVersion) (macOS)")
+                    Text("FnMacAssistant \(sparkleUpdater.currentVersion)")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.secondary)
                         .padding(.horizontal, 6)
@@ -112,7 +112,7 @@ struct DownloadTrayView: View {
 
     private var downloadsLabel: String {
         let count = downloadManager.downloads.count + (installer.job == nil ? 0 : 1)
-        return count == 0 ? "Downloads" : "Downloads (\(count))"
+        return count == 0 ? "No active downloads" : "Downloads (\(count))"
     }
 
     private func installerRow(_ job: InstallerService.Job) -> some View {

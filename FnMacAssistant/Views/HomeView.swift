@@ -36,15 +36,17 @@ struct HomeView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                heroSection
-                librarySection
-                supportSection
-                creditsSection
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    heroSection(height: min(max(300, proxy.size.height * 0.42), 460))
+                    gamesSection
+                    supportSection
+                    creditsSection
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
             }
-            .padding(24)
-            .frame(maxWidth: 1080, alignment: .leading)
         }
         .onAppear {
             installer.refreshInstallState()
@@ -109,16 +111,16 @@ struct HomeView: View {
         case .none:
             return "Fortnite for Apple Silicon Macs. Download an IPA and install it in one click."
         case .installer:
-            return "Fortnite \(installer.installedVersion ?? "") · Installed with FnMacAssistant"
+            return "Installed · Version \(installer.installedVersion ?? "")"
         case .sideload:
             return "Fortnite \(installer.installedVersion ?? "") · Sideloaded copy"
         }
     }
 
-    private var heroSection: some View {
+    private func heroSection(height: CGFloat) -> some View {
         ZStack(alignment: .bottomLeading) {
             BundledImage(name: "Launcher", ext: "jpg")
-                .frame(height: 300)
+                .frame(height: height)
                 .frame(maxWidth: .infinity)
                 .clipped()
 
@@ -129,7 +131,7 @@ struct HomeView: View {
             )
 
             LinearGradient(
-                colors: [.black.opacity(0.55), .clear],
+                colors: [.black.opacity(0.8), .black.opacity(0.2), .clear],
                 startPoint: .leading,
                 endPoint: .trailing
             )
@@ -144,8 +146,20 @@ struct HomeView: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.white.opacity(0.85))
 
-                heroButton
-                    .padding(.top, 4)
+                HStack(spacing: 10) {
+                    heroButton
+                    if let app = installer.installKind.appURL {
+                        Button {
+                            NSWorkspace.shared.activateFileViewerSelecting([app])
+                        } label: {
+                            Label("Show in Finder", systemImage: "folder")
+                                .font(.system(size: 13, weight: .semibold))
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                    }
+                }
+                .padding(.top, 4)
             }
             .padding(24)
         }
@@ -194,13 +208,35 @@ struct HomeView: View {
                 .lineLimit(1)
                 .frame(minWidth: 150)
         }
-        .prominentActionButton(large: true)
+        .prominentActionButton(large: true, tint: .blue)
         .disabled(!enabled)
     }
 
-    private var librarySection: some View {
+    private var installedGames: [GameItem] {
+        GameCatalog.items(installer: installer, patchManager: patchManager, selection: $selection)
+            .filter { $0.status == .installed }
+    }
+
+    private var gamesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            LibraryGrid(selection: $selection, showsControls: false)
+            Text("Installed games")
+                .font(.title2.weight(.bold))
+
+            if installedGames.isEmpty {
+                Text("No games installed yet. Install Fortnite from the Install section.")
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 16) {
+                        ForEach(installedGames) { item in
+                            GameCard(item: item)
+                                .frame(width: 260)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
 
             if let readmeURL {
                 Text(.init("Full guide on the [GitHub page](\(readmeURL.absoluteString))."))

@@ -16,6 +16,7 @@ struct ContentView: View {
     @State private var backStack: [SidebarSection] = []
     @State private var forwardStack: [SidebarSection] = []
     @State private var isTraversingHistory = false
+    @State private var isFullScreen = false
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
     @ObservedObject private var dataManager = DataManagementManager.shared
     @ObservedObject private var patchManager = PatchManager.shared
@@ -66,6 +67,7 @@ struct ContentView: View {
                 TopBar(
                     selection: $selection,
                     showsReleases: releasesTabVisible,
+                    leadingInset: isFullScreen ? 12 : 80,
                     canGoBack: !backStack.isEmpty,
                     canGoForward: !forwardStack.isEmpty,
                     goBack: goBack,
@@ -226,6 +228,7 @@ struct ContentView: View {
         }
         .toolbar(.hidden, for: .windowToolbar)
         .toolbar(removing: .title)
+        .background(WindowChromeConfigurator(isFullScreen: $isFullScreen))
         .onChange(of: containerLocator.cachedPath) { _, newValue in
             if newValue != nil {
                 showStartupDuplicateContainersSheet = false

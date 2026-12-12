@@ -38,7 +38,7 @@ struct DownloadsView: View {
                         }
                     }
                     .padding(24)
-                    .frame(maxWidth: 1080, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .onAppear {
                         Task { await refreshIPAs() }
                     }

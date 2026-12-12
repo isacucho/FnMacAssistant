@@ -53,6 +53,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 private struct LegacyProminentButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     let large: Bool
+    var tint: Color? = nil
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -62,7 +63,7 @@ private struct LegacyProminentButtonStyle: ButtonStyle {
             .background(
                 RoundedRectangle(cornerRadius: large ? 12 : 10, style: .continuous)
                     .fill(
-                        Color.accentColor.opacity(
+                        (tint ?? Color.accentColor).opacity(
                             isEnabled
                             ? (configuration.isPressed ? 0.72 : 0.9)
                             : 0.35
@@ -75,16 +76,17 @@ private struct LegacyProminentButtonStyle: ButtonStyle {
 
 private struct ProminentActionButtonModifier: ViewModifier {
     let large: Bool
+    var tint: Color? = nil
 
     @ViewBuilder
     func body(content: Content) -> some View {
         content
-            .buttonStyle(LegacyProminentButtonStyle(large: large))
+            .buttonStyle(LegacyProminentButtonStyle(large: large, tint: tint))
     }
 }
 
 extension View {
-    func prominentActionButton(large: Bool = false) -> some View {
-        modifier(ProminentActionButtonModifier(large: large))
+    func prominentActionButton(large: Bool = false, tint: Color? = nil) -> some View {
+        modifier(ProminentActionButtonModifier(large: large, tint: tint))
     }
 }

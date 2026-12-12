@@ -73,6 +73,7 @@ struct BrandButton: View {
 struct TopBar: View {
     @Binding var selection: SidebarSection
     let showsReleases: Bool
+    let leadingInset: CGFloat
     let canGoBack: Bool
     let canGoForward: Bool
     let goBack: () -> Void
@@ -99,20 +100,111 @@ struct TopBar: View {
 
             TopTabBar(selection: $selection, showsReleases: showsReleases)
         }
-        .padding(.leading, 80)
+        .padding(.leading, leadingInset)
         .padding(.trailing, 12)
         .frame(height: 40)
         .frame(maxWidth: .infinity)
         .background(
-            Rectangle()
-                .fill(Color(nsColor: .windowBackgroundColor))
-                .overlay(alignment: .bottom) {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.08))
-                        .frame(height: 1)
-                }
-                .gesture(WindowDragGesture())
+            HStack(spacing: 0) {
+                Color.clear
+                    .frame(width: leadingInset)
+                    .allowsHitTesting(false)
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(WindowDragGesture())
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(Color.white.opacity(0.08))
+                    .frame(height: 1)
+            }
         )
+    }
+}
+
+struct WindowChromeConfigurator: NSViewRepresentable {
+    @Binding var isFullScreen: Bool
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(isFullScreen: $isFullScreen)
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { context.coordinator.attach(view.window) }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async { context.coordinator.attach(nsView.window) }
+    }
+
+    final class Coordinator {
+        private let isFullScreen: Binding<Bool>
+        private weak var window: NSWindow?
+        private var observers: [NSObjectProtocol] = []
+
+        init(isFullScreen: Binding<Bool>) {
+            self.isFullScreen = isFullScreen
+        }
+
+        func attach(_ window: NSWindow?) {
+            guard let window, self.window !== window, let frameView = window.contentView?.superview else { return }
+            self.window = window
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            let types: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+            placements = types.compactMap { type in
+                guard let button = window.standardWindowButton(type), let container = button.superview else { return nil }
+                let rect = container.convert(button.frame, to: frameView)
+                return Placement(button: button, x: rect.minX, topInset: frameView.bounds.maxY - rect.maxY)
+            }
+            for placement in placements {
+                placement.button.removeFromSuperview()
+                frameView.addSubview(placement.button)
+            }
+            setFullScreen(window.styleMask.contains(.fullScreen))
+            let center = NotificationCenter.default
+            observers = [
+                center.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: window, queue: .main) { [weak self] _ in
+                    self?.setFullScreen(true)
+                },
+                center.addObserver(forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main) { [weak self] _ in
+                    self?.setFullScreen(false)
+                },
+                center.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
+                    self?.layoutButtons()
+                }
+            ]
+        }
+
+        private func setFullScreen(_ value: Bool) {
+            isFullScreen.wrappedValue = value
+            layoutButtons()
+        }
+
+        private func layoutButtons() {
+            guard let window, let frameView = window.contentView?.superview else { return }
+            let fullScreen = window.styleMask.contains(.fullScreen)
+            for placement in placements {
+                let size = placement.button.frame.size
+                placement.button.isHidden = fullScreen
+                placement.button.frame = NSRect(
+                    x: placement.x,
+                    y: frameView.bounds.maxY - placement.topInset - size.height,
+                    width: size.width,
+                    height: size.height
+                )
+            }
+        }
+
+        private struct Placement {
+            let button: NSButton
+            let x: CGFloat
+            let topInset: CGFloat
+        }
+
+        private var placements: [Placement] = []
     }
 }
 
