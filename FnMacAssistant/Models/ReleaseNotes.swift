@@ -93,7 +93,7 @@ enum ReleaseNotes {
                 .init(tag: .new, text: "Library tab with search, status filter and sorting for the available Fortnite builds. Each build shows an Installed, Tested or Untested badge."),
                 .init(tag: .new, text: "Releases timeline with the version history grouped by month."),
                 .init(tag: .update, text: "Update Assistant and Game Assets have been removed."),
-                .init(tag: .update, text: "The Downloads tab has been removed. Downloads and installer progress now live in the bottom status bar.")
+                .init(tag: .update, text: "The IPA Downloads tab is in the top bar. Download and installer progress also appear in the bottom status bar.")
             ]
         ),
         ReleaseNote(
