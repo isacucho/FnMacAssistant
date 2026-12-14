@@ -7,12 +7,14 @@
 
 import SwiftUI
 import AppKit
+import Combine
 
 struct HomeView: View {
     @Binding var selection: SidebarSection
     @ObservedObject private var installer = InstallerService.shared
     @ObservedObject private var downloadManager = DownloadManager.shared
     @ObservedObject private var patchManager = PatchManager.shared
+    @ObservedObject private var banner = RemoteBanner.shared
     private let readmeURL = URL(string: "https://github.com/isacucho/FnMacAssistant#readme")
     private let creditColumns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
     private let credits: [(name: String, role: String)] = [
@@ -54,6 +56,9 @@ struct HomeView: View {
         }
         .onChange(of: patchManager.patchCompleted) { _, _ in
             installer.refreshInstallState()
+        }
+        .task {
+            await banner.refresh()
         }
     }
 
@@ -119,7 +124,15 @@ struct HomeView: View {
 
     private func heroSection(height: CGFloat) -> some View {
         ZStack(alignment: .bottomLeading) {
-            BundledImage(name: "Launcher", ext: "jpg")
+            Group {
+                if let image = banner.image {
+                    Image(nsImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } else {
+                    BundledImage(name: "Launcher", ext: "jpg")
+                }
+            }
                 .frame(height: height)
                 .frame(maxWidth: .infinity)
                 .clipped()
@@ -213,7 +226,7 @@ struct HomeView: View {
     }
 
     private var installedGames: [GameItem] {
-        GameCatalog.items(installer: installer, patchManager: patchManager, selection: $selection)
+        GameCatalog.items(installer: installer, patchManager: patchManager, downloads: downloadManager, selection: $selection)
             .filter { $0.status == .installed }
     }
 
@@ -328,5 +341,41 @@ struct HomeView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(Color.white.opacity(0.08))
         )
+    }
+}
+
+struct BannerManifest: Decodable {
+    let url: String
+}
+
+@MainActor
+final class RemoteBanner: ObservableObject {
+    static let shared = RemoteBanner()
+
+    static let manifestURL = URL(string: "https://isacucho.github.io/FnMacAssistant/banner.json")!
+
+    @Published private(set) var image: NSImage?
+
+    private let cacheURL: URL = {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return support.appendingPathComponent("FnMacAssistant/banner.jpg")
+    }()
+
+    private init() {
+        if let data = try? Data(contentsOf: cacheURL) {
+            image = NSImage(data: data)
+        }
+    }
+
+    func refresh() async {
+        guard let (manifestData, _) = try? await URLSession.shared.data(from: Self.manifestURL),
+              let manifest = try? JSONDecoder().decode(BannerManifest.self, from: manifestData),
+              let imageURL = URL(string: manifest.url),
+              let (imageData, _) = try? await URLSession.shared.data(from: imageURL),
+              let loaded = NSImage(data: imageData) else { return }
+
+        try? FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? imageData.write(to: cacheURL, options: .atomic)
+        image = loaded
     }
 }

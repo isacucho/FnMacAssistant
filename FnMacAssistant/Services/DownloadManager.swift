@@ -78,7 +78,7 @@ final class DownloadManager: NSObject, ObservableObject {
     }
 
     // MARK: - Start Download
-    func startDownload(from url: URL) {
+    func startDownload(from url: URL, fileName: String? = nil) {
         guard !requiresDownloadFolderReauthorization else {
             print("Download folder requires reauthorization before starting download")
             return
@@ -89,7 +89,7 @@ final class DownloadManager: NSObject, ObservableObject {
             return
         }
 
-        let item = DownloadItem(url: url)
+        let item = DownloadItem(url: url, fileName: fileName)
         DispatchQueue.main.async {
             self.downloads = [item] // ensure only one active
         }
@@ -169,7 +169,7 @@ final class DownloadManager: NSObject, ObservableObject {
             }
             task.resume()
         } else {
-            startDownload(from: item.url)
+            startDownload(from: item.url, fileName: item.suggestedFileName)
         }
     }
 

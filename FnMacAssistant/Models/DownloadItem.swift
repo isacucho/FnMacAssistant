@@ -32,11 +32,15 @@ final class DownloadItem: ObservableObject, Identifiable {
     var resumeData: Data? = nil
     var taskIdentifier: Int? = nil
 
-    init(url: URL) {
+    let suggestedFileName: String?
+
+    init(url: URL, fileName: String? = nil) {
         self.url = url
+        self.suggestedFileName = fileName
     }
 
     var fileName: String {
-        url.lastPathComponent.isEmpty ? "download-\(id).bin" : url.lastPathComponent
+        if let suggestedFileName, !suggestedFileName.isEmpty { return suggestedFileName }
+        return url.lastPathComponent.isEmpty ? "download-\(id).bin" : url.lastPathComponent
     }
 }

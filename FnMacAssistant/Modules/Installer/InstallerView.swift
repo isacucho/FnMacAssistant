@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 
 struct InstallerView: View {
+    @Binding var selection: SidebarSection
     @ObservedObject private var installer = InstallerService.shared
     @State private var showRepairConfirm = false
 
@@ -9,6 +10,7 @@ struct InstallerView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 banner
+                toolShortcuts
                 messages
                 sourcesSection
                 HStack(alignment: .top, spacing: 18) {
@@ -99,6 +101,24 @@ struct InstallerView: View {
         case .sideload(let url):
             return "Sideloaded Fortnite found at \(url.path). Manage it in the Patch section."
         }
+    }
+
+    private var toolShortcuts: some View {
+        HStack(spacing: 10) {
+            Button {
+                selection = .downloads
+            } label: {
+                Label("IPA Downloads", systemImage: "arrow.down.circle")
+            }
+            Button {
+                selection = .patch
+            } label: {
+                Label("Patch", systemImage: "wrench.and.screwdriver")
+            }
+            Spacer()
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
     }
 
     @ViewBuilder

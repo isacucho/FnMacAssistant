@@ -473,8 +473,19 @@ final class InstallerService: ObservableObject {
     func launchFortnite() {
         refreshInstallState()
         guard let url = installKind.appURL else { return }
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-            if let error {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            process.arguments = [url.path]
+            do {
+                try process.run()
+                process.waitUntilExit()
+                if process.terminationStatus != 0 {
+                    DispatchQueue.main.async {
+                        self.lastError = "Fortnite could not be launched (open exited with status \(process.terminationStatus))."
+                    }
+                }
+            } catch {
                 DispatchQueue.main.async {
                     self.lastError = error.localizedDescription
                 }

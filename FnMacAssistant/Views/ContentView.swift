@@ -83,7 +83,7 @@ struct ContentView: View {
                     case .downloads:
                         DownloadsView(downloadManager: DownloadManager.shared)
                     case .install:
-                        InstallerView()
+                        InstallerView(selection: $selection)
                     case .patch:
                         PatchView()
                     case .dataManagement:
@@ -701,7 +701,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case faq
     case settings
 
-    static let tabs: [SidebarSection] = [.home, .library, .downloads, .install, .patch, .dataManagement]
+    static let tabs: [SidebarSection] = [.home, .library, .install, .dataManagement]
 
     var id: String { rawValue }
 

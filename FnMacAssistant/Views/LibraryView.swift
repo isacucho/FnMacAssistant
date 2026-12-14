@@ -5,6 +5,7 @@ struct LibraryView: View {
     @Binding var selection: SidebarSection
     @ObservedObject private var installer = InstallerService.shared
     @ObservedObject private var patchManager = PatchManager.shared
+    @ObservedObject private var downloadManager = DownloadManager.shared
     @State private var searchText = ""
 
     private let columns = [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: 16)]
@@ -75,7 +76,7 @@ struct LibraryView: View {
     }
 
     private var allItems: [GameItem] {
-        GameCatalog.items(installer: installer, patchManager: patchManager, selection: $selection)
+        GameCatalog.items(installer: installer, patchManager: patchManager, downloads: downloadManager, selection: $selection)
     }
 
     private var visibleItems: [GameItem] {
@@ -136,8 +137,44 @@ struct GameItem: Identifiable {
     let action: () -> Void
 }
 
+enum FallGuysInstall {
+    static let appPath = "/Applications/Fall Guys.app"
+    static let userAppPath = (NSHomeDirectory() as NSString).appendingPathComponent("Applications/Fall Guys.app")
+    static let ipaFileName = "FallGuys-latest.ipa"
+    static let downloadURL = URL(string: "https://drive.usercontent.google.com/download?id=1R68TC5xK1mZMGPPrW4nVwyIiSvWvWyO2&export=download&confirm=t")!
+
+    static func appURL(fileManager: FileManager = .default) -> URL? {
+        for path in [appPath, userAppPath] {
+            var isDirectory: ObjCBool = false
+            if fileManager.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue {
+                return URL(fileURLWithPath: path, isDirectory: true)
+            }
+        }
+        return nil
+    }
+
+    static func version(of app: URL) -> String? {
+        for relative in ["Wrapper/FallGuys.app/Info.plist", "Info.plist"] {
+            let url = app.appendingPathComponent(relative)
+            if let data = try? Data(contentsOf: url),
+               let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+               let version = info["CFBundleShortVersionString"] as? String {
+                return version
+            }
+        }
+        return nil
+    }
+
+    static func launch(_ app: URL) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        process.arguments = [app.path]
+        try? process.run()
+    }
+}
+
 enum GameCatalog {
-    static func items(installer: InstallerService, patchManager: PatchManager, selection: Binding<SidebarSection>) -> [GameItem] {
+    static func items(installer: InstallerService, patchManager: PatchManager, downloads: DownloadManager, selection: Binding<SidebarSection>) -> [GameItem] {
         var items: [GameItem] = []
 
         if let app = installer.installKind.appURL {
@@ -179,19 +216,41 @@ enum GameCatalog {
             ))
         }
 
-        items.append(GameItem(
-            id: "fallguys",
-            name: "Fall Guys",
-            title: "Fall Guys",
-            subtitle: "Supported by FnMacAssistant. Source not configured yet.",
-            status: .comingSoon,
-            tint: .orange,
-            icon: nil,
-            symbol: "figure.run",
-            actionTitle: "Coming soon",
-            enabled: false,
-            action: {}
-        ))
+        if let app = FallGuysInstall.appURL() {
+            let version = FallGuysInstall.version(of: app).map { "Version \($0)" } ?? "Installed"
+            items.append(GameItem(
+                id: "fallguys",
+                name: "Fall Guys",
+                title: "Fall Guys",
+                subtitle: version,
+                status: .installed,
+                tint: .orange,
+                icon: NSWorkspace.shared.icon(forFile: app.path),
+                symbol: "figure.run",
+                actionTitle: "Play",
+                enabled: true,
+                action: { FallGuysInstall.launch(app) }
+            ))
+        } else {
+            let isDownloading = downloads.downloads.contains {
+                $0.url == FallGuysInstall.downloadURL && ($0.state == .downloading || $0.state == .paused)
+            }
+            items.append(GameItem(
+                id: "fallguys",
+                name: "Fall Guys",
+                title: "Fall Guys",
+                subtitle: "Not installed. Download the latest IPA to your Downloads folder.",
+                status: .notInstalled,
+                tint: .orange,
+                icon: nil,
+                symbol: "figure.run",
+                actionTitle: isDownloading ? "Downloading" : "Download IPA",
+                enabled: !isDownloading,
+                action: {
+                    downloads.startDownload(from: FallGuysInstall.downloadURL, fileName: FallGuysInstall.ipaFileName)
+                }
+            ))
+        }
 
         return items
     }

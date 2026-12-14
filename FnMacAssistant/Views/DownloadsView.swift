@@ -59,10 +59,6 @@ struct DownloadsView: View {
                 }
             }
 
-            if let active = downloadManager.downloads.first {
-                downloadBubble(for: active)
-                    .padding()
-            }
         }
         .alert("Replace Current Download?", isPresented: $showCancelPrompt) {
             Button("Cancel Current & Download", role: .destructive) {
