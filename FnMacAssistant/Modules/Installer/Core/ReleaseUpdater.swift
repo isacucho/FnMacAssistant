@@ -32,10 +32,10 @@ nonisolated struct GitHubRelease: Decodable {
     func files(where match: (ReleaseAsset) -> Bool) -> [ReleaseAsset] { assets.filter(match) }
 }
 nonisolated enum BypassDownload {
-    static let version = "44.11.2"
-    static let name = "FnMacBypass-V44.11.2.dylib"
-    static let dylibURL = URL(string: "https://github.com/AlexGRDev/FnMacInstaller/releases/download/bypass-V44.11.2/FnMacBypass-V44.11.2.dylib")!
-    static let checksumURL = URL(string: "https://github.com/AlexGRDev/FnMacInstaller/releases/download/bypass-V44.11.2/FnMacBypass-V44.11.2.dylib.sha256")!
+    static let version = "44.12.0"
+    static let name = "FnMacBypass-V44.12.0.dylib"
+    static let dylibURL = URL(string: "https://github.com/AlexGRDev/FnMacInstaller/releases/download/bypass-V44.12.0/FnMacBypass-V44.12.0.dylib")!
+    static let checksumURL = URL(string: "https://github.com/AlexGRDev/FnMacInstaller/releases/download/bypass-V44.12.0/FnMacBypass-V44.12.0.dylib.sha256")!
     static func digest(_ text: String) -> String? {
         let value = (text.split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? "").lowercased()
         return value.count == 64 && value.allSatisfy({ $0.isHexDigit }) ? value : nil
@@ -55,6 +55,11 @@ nonisolated enum ReleaseUpdater {
     static let fm = FileManager.default
     static let maximumPayload = 64*1024*1024
     static func fail(_ message: String) -> UpdateFailure { UpdateFailure(message: message) }
+    static func prepareGamePrivacy(_ info:inout [String:Any]) {
+        let key="NSMicrophoneUsageDescription"
+        if let text=info[key] as? String,!text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {return}
+        info[key]="Fortnite requests microphone access for voice chat. You can deny access and keep playing."
+    }
     static func build(_ app: URL) -> Int {
         guard let data = try? Data(contentsOf: app.appendingPathComponent("Contents/Info.plist")),
               let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String:Any] else { return 0 }
@@ -285,6 +290,7 @@ nonisolated enum ReleaseUpdater {
         }
         let infoURL=candidate.appendingPathComponent("Contents/Info.plist");var info=try plist(infoURL)
         guard info["CFBundleIdentifier"] as? String == "local.fnmacinstaller.fortnite" else { throw fail("Wrong compatibility application identity.") }
+        prepareGamePrivacy(&info)
         info["CFBundleVersion"]=String(manifest.build);info["CFBundleShortVersionString"]=manifest.version
         if let schema = metadata["CompatibilityProfilesSchema"] as? Int, (1...3).contains(schema) { info["FnMacCompatibilityProfilesSchema"] = schema }
         try PropertyListSerialization.data(fromPropertyList:info,format:.xml,options:0).write(to:infoURL,options:.atomic)

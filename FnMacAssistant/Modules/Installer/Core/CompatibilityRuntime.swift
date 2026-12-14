@@ -16,6 +16,8 @@ nonisolated enum CompatibilityRuntime {
         let installed=ReleaseUpdater.build(app),shipped=ReleaseUpdater.build(template)
         guard installed<=shipped else {return false}
         if !supportsProfiles(app) || installed<shipped {return true}
+        if let info=try? ReleaseUpdater.plist(app.appendingPathComponent("Contents/Info.plist")),
+           (info["NSMicrophoneUsageDescription"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty != false {return true}
         for relative in componentPaths where relative.hasSuffix(".dylib") {
             guard let bundled=frameBytes(template.appendingPathComponent(relative)) else {continue}
             if frameBytes(app.appendingPathComponent(relative)) != bundled {return true}
@@ -76,6 +78,7 @@ nonisolated enum CompatibilityRuntime {
         let url = candidate.appendingPathComponent("Contents/Info.plist")
         var outer = try ReleaseUpdater.plist(url)
         let shipped = try ReleaseUpdater.plist(template.appendingPathComponent("Contents/Info.plist"))
+        ReleaseUpdater.prepareGamePrivacy(&outer)
         outer[schemaKey] = currentSchema
         for key in ["CFBundleVersion", "CFBundleShortVersionString"] { outer[key] = shipped[key] }
         try PropertyListSerialization.data(fromPropertyList: outer, format: .xml, options: 0).write(to: url, options: .atomic)

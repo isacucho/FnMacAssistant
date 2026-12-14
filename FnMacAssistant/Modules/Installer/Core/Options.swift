@@ -58,6 +58,7 @@ nonisolated enum FnMacOptions {
     static let discordRPCKey = "DiscordRichPresenceEnabled"
     static let framePacingKey = "RecommendedFramePacingEnabled"
     static let untestedIPAKey = "AllowUntestedFortniteIPAs"
+    static let keepPreviousAppKey = "KeepPreviousAppOnReplacement"
     static let settingsExplanation = "Installation options apply to the next install. Game options apply the next time you open Fortnite."
     static func preferenceStore(named name:String,
                                 applicationID:String? = Bundle.main.bundleIdentifier,
@@ -82,6 +83,9 @@ nonisolated enum FnMacOptions {
     static let definitions = [Definition(key: untestedIPAKey, section: "Installation",
         title: "Allow untested Fortnite IPAs (experimental)",
         detail: "Try newer or unrecognized Fortnite builds before an installer update. Compatibility is not guaranteed. ARM64, encryption, platform and unique patch-location checks still apply. Off uses tested builds only.", defaultValue: false),
+        Definition(key: keepPreviousAppKey, section: "Installation",
+        title: "Keep previous app when replacing",
+        detail: "Keep the previous Fortnite.app after a successful replacement. This can use several GB. Off removes it after verification; failed replacements still restore the original app.", defaultValue: false),
         Definition(key: titleBarKey, section: "Fortnite Window",
         title: "Show macOS title bar and window buttons",
         detail: "Control the title and red, yellow and green buttons. Modern profiles overlay them; temporary 1.6.1/1.6.2 use their original reserved title area. Off hides them.", defaultValue: true),
@@ -113,6 +117,7 @@ nonisolated enum FnMacOptions {
         store.object(forKey: definition.key) as? Bool ?? definition.defaultValue
     }
     static var showTitleBar: Bool { value(definitions.first{$0.key == titleBarKey}!) }
+    static var keepPreviousApp: Bool { value(definitions.first{$0.key == keepPreviousAppKey}!) }
     static var allowUntestedIPAs: Bool { value(definitions.first{$0.key == untestedIPAKey}!) }
     static func discordRPCEnabled(arguments:[String], in store:UserDefaults = defaults) -> Bool {
         !arguments.contains("--no-discord-rpc") && value(definitions.first{$0.key == discordRPCKey}!,in:store)
@@ -127,9 +132,13 @@ nonisolated enum FnMacOptions {
     }
     static let borderlessKey = "fnmactweak.borderlessWindowEnabled"
     static func gameArguments(launchArguments: [String] = Array(CommandLine.arguments.dropFirst())) -> [String] {
-        guard let index = launchArguments.lastIndex(of: "-" + borderlessKey), index + 1 < launchArguments.count else { return [] }
-        let value = launchArguments[index + 1].uppercased()
-        guard ["YES", "NO", "1", "0", "TRUE", "FALSE"].contains(value) else { return [] }
-        return ["-" + borderlessKey, ["YES", "1", "TRUE"].contains(value) ? "YES" : "NO"]
+        var arguments = ["-ApplePersistenceIgnoreState", "YES", "-windowed"]
+        if let index = launchArguments.lastIndex(of: "-" + borderlessKey), index + 1 < launchArguments.count {
+            let value = launchArguments[index + 1].uppercased()
+            if ["YES", "NO", "1", "0", "TRUE", "FALSE"].contains(value) {
+                arguments += ["-" + borderlessKey, ["YES", "1", "TRUE"].contains(value) ? "YES" : "NO"]
+            }
+        }
+        return arguments
     }
 }

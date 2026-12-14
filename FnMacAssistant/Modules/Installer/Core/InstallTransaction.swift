@@ -9,6 +9,7 @@ nonisolated struct InstallTransactionError: LocalizedError {
 nonisolated struct InstallIdentity: Equatable {
     let device: Int32
     let inode: UInt64
+    var external = false
 }
 
 nonisolated enum InstallTransaction {
@@ -22,14 +23,29 @@ nonisolated enum InstallTransaction {
         guard s.st_mode & S_IFMT == S_IFDIR else { throw InstallTransactionError("The destination is a link or is not an application folder.") }
         return InstallIdentity(device:s.st_dev,inode:s.st_ino)
     }
-    static func existing(at target: URL) throws -> InstallIdentity? {
+    static func existing(at target: URL, allowExternal:Bool = false) throws -> InstallIdentity? {
         guard let id = try entry(target) else { return nil }
         let url = target.appendingPathComponent("Contents/Info.plist")
-        guard let info = try? PropertyListSerialization.propertyList(from:Data(contentsOf:url),format:nil) as? [String:Any],
-              info["CFBundleIdentifier"] as? String == "local.fnmacinstaller.fortnite" else {
-            throw InstallTransactionError("Fortnite.app already exists here but is not a FnMacInstaller installation. Choose another output folder.")
+        let flat = target.appendingPathComponent("Info.plist")
+        let message = "Fortnite.app already exists here but is not a FnMacInstaller installation. Replace it or choose another output folder."
+        for path in [url,flat] {
+            guard (try? path.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])).map({$0.isRegularFile == true && $0.isSymbolicLink != true}) == true,
+                  let data=try? Data(contentsOf:path),
+                  let info=try? PropertyListSerialization.propertyList(from:data,format:nil) as? [String:Any] else {continue}
+            if path == url,info["CFBundleIdentifier"] as? String == "local.fnmacinstaller.fortnite" {return id}
+            if allowExternal,info["CFBundleIdentifier"] as? String == "com.epicgames.FortniteGame",
+               let executable=info["CFBundleExecutable"] as? String,!executable.isEmpty,!executable.contains("/"),executable != ".",executable != ".." {
+                if path == url {
+                    guard (try? entry(target.appendingPathComponent("Contents"))) != nil,
+                          (try? entry(target.appendingPathComponent("Contents/MacOS"))) != nil else {continue}
+                }
+                let binary=path == flat ? target.appendingPathComponent(executable) : target.appendingPathComponent("Contents/MacOS/"+executable)
+                if let values=try? binary.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey]),values.isRegularFile == true,values.isSymbolicLink != true {
+                    var approved=id;approved.external=true;return approved
+                }
+            }
         }
-        return id
+        throw InstallTransactionError(message)
     }
     static func ensureClosed(_ target: URL) throws {
         let root = target.standardizedFileURL.path
@@ -45,7 +61,7 @@ nonisolated enum InstallTransaction {
                        preserveBackup:Bool = false, beforeReplace:(()throws->Void)? = nil) throws -> URL? {
         let lock = try ReleaseUpdater.acquireLock(target)
         defer { flock(lock,LOCK_UN); Darwin.close(lock) }
-        let current = try existing(at:target)
+        let current = try existing(at:target,allowExternal:approved?.external == true)
         guard current == approved else { throw InstallTransactionError("The destination changed or replacement was not confirmed. Start installation again.") }
         try ensureClosed(target)
         try beforeReplace?()
