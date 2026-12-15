@@ -8,8 +8,20 @@ final class AppRouter: ObservableObject {
     static let shared = AppRouter()
 
     @Published var request: SidebarSection?
+    @Published var pendingIPA: URL?
+    @Published var importIPARequested = false
 
     private init() {}
+
+    func openIPA(_ url: URL) {
+        pendingIPA = url
+        show(.dashboard)
+    }
+
+    func chooseIPA() {
+        importIPARequested = true
+        show(.dashboard)
+    }
 
     func show(_ section: SidebarSection) {
         request = section
@@ -32,7 +44,6 @@ final class SystemIntegration {
     private var cancellables = Set<AnyCancellable>()
     private var activity: NSObjectProtocol?
     private var lastJobKind: InstallerService.Job.Kind?
-    private var downloadStates: [UUID: DownloadState] = [:]
     private var setupTaskActive = false
     private var dockView: DockProgressView?
     private var lastDockProgress: Double?? = .none
@@ -46,16 +57,11 @@ final class SystemIntegration {
     func start() {
         guard cancellables.isEmpty else { return }
         let installer = InstallerService.shared
-        let downloads = DownloadManager.shared
         let setup = V3SetupModel.shared
 
         installer.$job
             .receive(on: DispatchQueue.main)
             .sink { [weak self] job in self?.installerJobChanged(job) }
-            .store(in: &cancellables)
-        downloads.objectWillChange
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.downloadsChanged() }
             .store(in: &cancellables)
         setup.$installationTask
             .map { $0 != nil }
@@ -107,27 +113,6 @@ final class SystemIntegration {
         refreshActivity()
     }
 
-    private func downloadsChanged() {
-        var states: [UUID: DownloadState] = [:]
-        for item in DownloadManager.shared.downloads {
-            let previous = downloadStates[item.id]
-            states[item.id] = item.state
-            guard previous != item.state else { continue }
-            switch item.state {
-            case .downloading where previous == nil:
-                requestNotificationAuthorizationIfNeeded()
-            case .finished where previous != nil:
-                notify(title: "Download Finished", body: "\(item.fileName) is ready to install.")
-            case .failed where previous != nil:
-                notify(title: "Download Failed", body: item.errorMessage ?? item.fileName)
-            default:
-                break
-            }
-        }
-        downloadStates = states
-        refreshActivity()
-    }
-
     private func setupTaskChanged(_ active: Bool) {
         if active {
             requestNotificationAuthorizationIfNeeded()
@@ -140,15 +125,11 @@ final class SystemIntegration {
 
     private var isWorking: Bool {
         InstallerService.shared.job != nil
-            || DownloadManager.shared.isDownloading
             || V3SetupModel.shared.installationTask != nil
     }
 
     private var currentProgress: Double? {
         if let job = InstallerService.shared.job { return job.progress }
-        if let item = DownloadManager.shared.downloads.first(where: { $0.state == .downloading }) {
-            return item.totalBytesExpected > 0 ? item.progress : nil
-        }
         return V3SetupModel.shared.installationProgress
     }
 
@@ -208,10 +189,13 @@ final class SystemIntegration {
         InstallerService.shared.revealInstalledApp()
     }
 
-    func installIPA(at url: URL) -> Bool {
-        let installer = InstallerService.shared
-        guard url.isFileURL, url.pathExtension.lowercased() == "ipa", !installer.isBusy else { return false }
-        installer.install(file: url)
+    var canOpenIPA: Bool {
+        V3SetupModel.shared.installationTask == nil
+    }
+
+    func openIPA(at url: URL) -> Bool {
+        guard url.isFileURL, url.pathExtension.lowercased() == "ipa", canOpenIPA else { return false }
+        AppRouter.shared.openIPA(url)
         return true
     }
 }
@@ -262,14 +246,14 @@ struct PlayFortniteIntent: AppIntent {
     }
 }
 
-struct OpenVersionsIntent: AppIntent {
-    static var title: LocalizedStringResource = "Open Fortnite Versions"
-    static var description = IntentDescription("Opens FnMacAssistant on the Versions tab.")
+struct OpenDashboardIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open Fortnite Dashboard"
+    static var description = IntentDescription("Opens FnMacAssistant on the Dashboard.")
     static var openAppWhenRun = true
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        AppRouter.shared.show(.downloads)
+        AppRouter.shared.show(.dashboard)
         return .result()
     }
 }
@@ -286,10 +270,10 @@ struct FnMacAppShortcuts: AppShortcutsProvider {
             systemImageName: "gamecontroller.fill"
         )
         AppShortcut(
-            intent: OpenVersionsIntent(),
-            phrases: ["Open Fortnite versions in \(.applicationName)"],
-            shortTitle: "Fortnite Versions",
-            systemImageName: "shippingbox.fill"
+            intent: OpenDashboardIntent(),
+            phrases: ["Open the Fortnite dashboard in \(.applicationName)"],
+            shortTitle: "Fortnite Dashboard",
+            systemImageName: "square.stack.3d.up.fill"
         )
     }
 }

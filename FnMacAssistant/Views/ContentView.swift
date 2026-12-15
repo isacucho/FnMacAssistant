@@ -15,8 +15,8 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var router = AppRouter.shared
     @State private var dropTargeted = false
-    @State private var selection: SidebarSection = .home
-    @AppStorage("startupSidebarSection") private var startupSidebarSectionRaw = SidebarSection.home.rawValue
+    @State private var selection: SidebarSection = .dashboard
+    @AppStorage(SidebarSection.storageKey) private var startupSidebarSectionRaw = SidebarSection.dashboard.rawValue
     @State private var backStack: [SidebarSection] = []
     @State private var forwardStack: [SidebarSection] = []
     @State private var isTraversingHistory = false
@@ -28,7 +28,6 @@ struct ContentView: View {
     @State private var didHandlePrereleaseSheet = false
     @State private var didHandleReleaseNotesSheet = false
     @ObservedObject private var releaseChecker = AppReleaseChecker.shared
-    @ObservedObject private var installer = InstallerService.shared
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
     @ObservedObject private var dataManager = DataManagementManager.shared
     @ObservedObject private var patchManager = PatchManager.shared
@@ -93,10 +92,6 @@ struct ContentView: View {
 
                 ZStack {
                     switch selection {
-                    case .home:
-                        HomeView(selection: $selection)
-                    case .downloads:
-                        DownloadsView(downloadManager: DownloadManager.shared)
                     case .dashboard:
                         V3DashboardView()
                     case .patch:
@@ -119,14 +114,12 @@ struct ContentView: View {
             .ignoresSafeArea(.container, edges: .top)
 
             if dropTargeted {
-                IPADropHighlight(title: "Drop to install this IPA")
+                IPADropHighlight(title: "Drop to use this IPA")
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
-            guard let url = urls.first(where: { $0.isFileURL && $0.pathExtension.lowercased() == "ipa" }),
-                  SystemIntegration.shared.installIPA(at: url) else { return false }
-            selection = .downloads
-            return true
+            guard let url = urls.first(where: { $0.isFileURL && $0.pathExtension.lowercased() == "ipa" }) else { return false }
+            return SystemIntegration.shared.openIPA(at: url)
         } isTargeted: { targeted in
             if reduceMotion {
                 dropTargeted = targeted
@@ -293,19 +286,15 @@ struct ContentView: View {
             }
         }
         .task {
-            let startupSection = SidebarSection(rawValue: startupSidebarSectionRaw) ?? .home
-            if startupSection.rawValue != startupSidebarSectionRaw || !startupSection.isStartupSelectable {
-                startupSidebarSectionRaw = startupSidebarSectionRaw == "install"
-                    ? SidebarSection.dashboard.rawValue
-                    : SidebarSection.home.rawValue
+            let resolvedStartupSection = SidebarSection.startupSection(from: startupSidebarSectionRaw)
+            if resolvedStartupSection.rawValue != startupSidebarSectionRaw {
+                startupSidebarSectionRaw = resolvedStartupSection.rawValue
             }
-            let resolvedStartupSection = SidebarSection(rawValue: startupSidebarSectionRaw) ?? .home
             if resolvedStartupSection != selection {
                 isTraversingHistory = true
                 selection = resolvedStartupSection
             }
 
-            InstallerService.shared.loadCatalog()
             showingV3Setup = showUnfinishedSetup && !V3SetupModel.shared.completed
             await ipaFetcher.fetchAvailableIPAs()
             queueNextStartupSheet()
@@ -336,23 +325,6 @@ struct ContentView: View {
         }
         .onChange(of: showStartupAmbiguousContainerSheet) { _, isShown in
             if !isShown { queueNextStartupSheet() }
-        }
-        .alert("Replace Fortnite?", isPresented: Binding(
-            get: { installer.pendingReplacement != nil },
-            set: { if !$0 && installer.pendingReplacement != nil { installer.cancelReplacement() } }
-        )) {
-            Button("Replace") { installer.confirmReplacement() }
-            Button("Cancel", role: .cancel) { installer.cancelReplacement() }
-        } message: {
-            Text("Fortnite is already installed at \(installer.pendingReplacement?.target.path ?? "/Applications/Fortnite.app"). Replace it with this version? Your game data and settings are kept. You may need to sign in again.")
-        }
-        .alert("Fortnite Couldn’t Be Installed", isPresented: Binding(
-            get: { installer.lastError != nil },
-            set: { if !$0 { installer.lastError = nil } }
-        )) {
-            Button("OK", role: .cancel) { installer.lastError = nil }
-        } message: {
-            Text(installer.lastError ?? "")
         }
     }
 
@@ -792,8 +764,6 @@ struct ContentView: View {
 }
 
 enum SidebarSection: String, CaseIterable, Identifiable {
-    case home
-    case downloads
     case dashboard
     case patch
     case dataManagement
@@ -801,7 +771,8 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case faq
     case settings
 
-    static let tabs: [SidebarSection] = [.home, .downloads, .dashboard, .dataManagement]
+    static let tabs: [SidebarSection] = [.dashboard, .dataManagement]
+    static let storageKey = "startupSidebarSection"
 
     var id: String { rawValue }
 
@@ -813,12 +784,13 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         self != .releases && self != .settings
     }
 
+    static func startupSection(from raw: String) -> SidebarSection {
+        guard let section = SidebarSection(rawValue: raw), section.isStartupSelectable else { return .dashboard }
+        return section
+    }
+
     var title: String {
         switch self {
-        case .home:
-            return "Home"
-        case .downloads:
-            return "Versions"
         case .dashboard:
             return "Dashboard"
         case .patch:
@@ -845,12 +817,8 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 
     var systemImage: String {
         switch self {
-        case .home:
-            return "house.fill"
         case .releases:
             return "list.bullet.rectangle.portrait.fill"
-        case .downloads:
-            return "shippingbox.fill"
         case .dashboard:
             return "square.stack.3d.up.fill"
         case .patch:

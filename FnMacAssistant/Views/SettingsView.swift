@@ -20,7 +20,7 @@ struct SettingsView: View {
     @AppStorage("showAdvancedTools") private var showAdvancedTools = false
     @AppStorage("notificationsEnabled") private var notificationsEnabled = true
     @AppStorage("appTempFolderPath") private var appTempFolderPath = ""
-    @AppStorage("startupSidebarSection") private var startupSidebarSectionRaw = SidebarSection.home.rawValue
+    @AppStorage(SidebarSection.storageKey) private var startupSidebarSectionRaw = SidebarSection.dashboard.rawValue
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
 
     var body: some View {
@@ -521,14 +521,8 @@ You can disable them at any time.
 
     private var startupSidebarSectionBinding: Binding<String> {
         Binding(
-            get: { startupSidebarSectionRaw },
-            set: { newValue in
-                if SidebarSection(rawValue: newValue) != nil {
-                    startupSidebarSectionRaw = newValue
-                } else {
-                    startupSidebarSectionRaw = SidebarSection.home.rawValue
-                }
-            }
+            get: { SidebarSection.startupSection(from: startupSidebarSectionRaw).rawValue },
+            set: { startupSidebarSectionRaw = SidebarSection.startupSection(from: $0).rawValue }
         )
     }
 

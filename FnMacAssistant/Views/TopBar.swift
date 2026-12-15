@@ -276,8 +276,6 @@ struct HistoryButtons: View {
 struct TopTabBar: View {
     @Binding var selection: SidebarSection
     let showsReleases: Bool
-    @ObservedObject private var installer = InstallerService.shared
-    @ObservedObject private var downloadManager = DownloadManager.shared
     @ObservedObject private var setup = V3SetupModel.shared
 
     var body: some View {
@@ -300,14 +298,7 @@ struct TopTabBar: View {
     }
 
     private func activity(for section: SidebarSection) -> Bool {
-        switch section {
-        case .downloads:
-            return installer.job != nil || downloadManager.isDownloading
-        case .dashboard:
-            return setup.installationTask != nil
-        default:
-            return false
-        }
+        section == .dashboard && setup.installationTask != nil
     }
 }
 

@@ -49,15 +49,14 @@ struct AppCommands: Commands {
 }
 
 private struct InstallFromFileCommand: View {
-    @ObservedObject private var installer = InstallerService.shared
+    @ObservedObject private var setup = V3SetupModel.shared
 
     var body: some View {
         Button("Install IPA from File…") {
-            AppRouter.shared.show(.downloads)
-            installer.chooseAndInstallIPA()
+            AppRouter.shared.chooseIPA()
         }
         .keyboardShortcut("o", modifiers: .command)
-        .disabled(!installer.canInstall)
+        .disabled(setup.installationTask != nil)
     }
 }
 
@@ -73,7 +72,6 @@ private struct FortniteCommands: View {
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .disabled(!installed)
         Divider()
-        Button("Versions") { AppRouter.shared.show(.downloads) }
         Button("Dashboard") { AppRouter.shared.show(.dashboard) }
     }
 }

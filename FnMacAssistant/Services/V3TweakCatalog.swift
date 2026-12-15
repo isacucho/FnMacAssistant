@@ -46,46 +46,6 @@ struct V3Tweak: Decodable, Identifiable, Sendable, Equatable {
     }
 }
 
-struct V3SupplementalTweak: Sendable {
-    let id: String
-    let name: String
-    let version: String
-    let authors: [String]
-    let description: String
-    let kind: V3Tweak.Kind
-    let downloadURL: URL?
-    let sha256: String?
-    let requiresSubstrate: Bool
-
-    var tweak: V3Tweak? {
-        guard let downloadURL, downloadURL.scheme?.lowercased() == "https", downloadURL.host != nil,
-              downloadURL.user == nil, downloadURL.password == nil,
-              let sha256, sha256.count == 64, sha256.allSatisfy(\.isHexDigit) else { return nil }
-        return V3Tweak(id: id, name: name, description: description, version: version, revision: nil,
-                       kind: kind, downloadURL: downloadURL, sha256: sha256, authors: authors,
-                       requiresSubstrate: requiresSubstrate, selectedByDefault: nil, deselectionWarning: nil)
-    }
-
-    static let entries: [V3SupplementalTweak] = [
-        V3SupplementalTweak(
-            id: "FnMacTweak",
-            name: "FnMac Tweak",
-            version: "44.11.2",
-            authors: ["KohlerVG"],
-            description: "Adds mouse aiming through a gyroscope proxy, with raw mouse input and key remapping for Fortnite on Mac.",
-            kind: .dylib,
-            downloadURL: nil,
-            sha256: nil,
-            requiresSubstrate: true
-        )
-    ]
-
-    static func merged(into remote: [V3Tweak]) -> [V3Tweak] {
-        var ids = Set(remote.map(\.id))
-        return remote + entries.compactMap(\.tweak).filter { ids.insert($0.id).inserted }
-    }
-}
-
 actor V3TweakCatalog {
     nonisolated static let defaultCacheDirectory = URL.applicationSupportDirectory
         .appending(path: "FnMacAssistant/Tweaks", directoryHint: .isDirectory)
@@ -158,7 +118,7 @@ actor V3TweakCatalog {
                 guard let mirror else { throw error }
                 data = try await fetchManifest(from: mirror)
             }
-            let tweaks = try V3SupplementalTweak.merged(into: Self.decodeManifest(data))
+            let tweaks = try Self.decodeManifest(data)
             try Task.checkCancellation()
             if let latestSuccessfulRefresh, latestSuccessfulRefresh.id > refreshID {
                 return Snapshot(tweaks: latestSuccessfulRefresh.tweaks, isCached: false)
@@ -172,7 +132,7 @@ actor V3TweakCatalog {
                   let tweaks = try? Self.decodeManifest(data) else {
                 throw error
             }
-            return Snapshot(tweaks: V3SupplementalTweak.merged(into: tweaks), isCached: true)
+            return Snapshot(tweaks: tweaks, isCached: true)
         }
     }
 

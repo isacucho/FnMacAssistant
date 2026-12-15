@@ -1,12 +1,12 @@
 import SwiftUI
 
 struct DownloadTrayView: View {
-    @ObservedObject private var downloadManager = DownloadManager.shared
     @ObservedObject private var installer = InstallerService.shared
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
     @ObservedObject private var setup = V3SetupModel.shared
     @Environment(\.openWindow) private var openWindow
     @State private var isExpanded = true
+    @State private var showingCredits = false
 
     private var feedbackURL: URL? { FeedbackLink.newIssueURL }
 
@@ -31,9 +31,6 @@ struct DownloadTrayView: View {
                             ) {
                                 setup.installationTask?.cancel()
                             }
-                        }
-                        ForEach(downloadManager.downloads) { item in
-                            ipaRow(item)
                         }
                     }
                 }
@@ -79,6 +76,22 @@ struct DownloadTrayView: View {
             .help(hasContent ? (isExpanded ? "Hide activity" : "Show activity") : "No downloads")
 
             HStack(spacing: 10) {
+                Button {
+                    showingCredits.toggle()
+                } label: {
+                    Label("Credits", systemImage: "person.2")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Credits and community links")
+                .popover(isPresented: $showingCredits, arrowEdge: .top) {
+                    CreditsView()
+                }
+
                 Spacer()
 
                 Button {
@@ -117,16 +130,15 @@ struct DownloadTrayView: View {
     }
 
     private var hasContent: Bool {
-        backgroundTaskCount > 0 || !downloadManager.downloads.isEmpty
+        backgroundTaskCount > 0
     }
 
     private var isActive: Bool {
-        backgroundTaskCount > 0 || downloadManager.isDownloading
+        backgroundTaskCount > 0
     }
 
     private var downloadsLabel: String {
-        let count = downloadManager.downloads.count + backgroundTaskCount
-        return count == 0 ? "No downloads" : "Activity (\(count))"
+        backgroundTaskCount == 0 ? "No downloads" : "Activity (\(backgroundTaskCount))"
     }
 
     private func taskRow(title: String, message: String, progress: Double?, cancel: @escaping () -> Void) -> some View {
@@ -186,68 +198,6 @@ struct DownloadTrayView: View {
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
-
-            if job.kind == .download {
-                Button("Cancel") { installer.cancelDownload() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            }
-        }
-    }
-
-    private func ipaRow(_ item: DownloadItem) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(item.fileName)
-                        .font(.system(size: 12, weight: .semibold))
-                        .lineLimit(1)
-                    Spacer()
-                    Text(stateLabel(item))
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                }
-                ProgressView(value: item.progress)
-                    .progressViewStyle(.linear)
-                if let error = item.errorMessage {
-                    Text(error)
-                        .font(.system(size: 11))
-                        .foregroundColor(.red)
-                        .lineLimit(1)
-                }
-            }
-            .contentShape(Rectangle())
-
-            switch item.state {
-            case .finished:
-                if let file = item.localFileURL, file.pathExtension.lowercased() == "ipa" {
-                    Button("Install") { installer.install(file: file) }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .disabled(!installer.canInstall)
-                }
-                Button("Clear") { downloadManager.clearDownloads() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            case .downloading, .paused:
-                Button(item.state == .paused ? "Resume" : "Pause") { downloadManager.pauseOrResume(item) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button("Cancel") { downloadManager.cancelAndClear(item) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            case .failed:
-                Button("Retry") { downloadManager.retry(item) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button("Clear") { downloadManager.clearDownloads() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            default:
-                Button("Clear") { downloadManager.clearDownloads() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            }
         }
     }
 
@@ -258,26 +208,6 @@ struct DownloadTrayView: View {
         case .profile: return "Applying profile"
         case .repair: return "Repairing"
         case .runtime: return "Runtime"
-        }
-    }
-
-    private func stateLabel(_ item: DownloadItem) -> String {
-        switch item.state {
-        case .paused:
-            return "Paused"
-        case .finished:
-            return "Done"
-        case .failed:
-            return "Failed"
-        case .cancelled:
-            return "Cancelled"
-        default:
-            let formatter = ByteCountFormatter()
-            formatter.allowedUnits = [.useMB, .useGB]
-            formatter.countStyle = .decimal
-            let done = formatter.string(fromByteCount: item.totalBytesWritten)
-            guard item.totalBytesExpected > 0 else { return done }
-            return "\(done) / \(formatter.string(fromByteCount: item.totalBytesExpected)) · \(String(format: "%.0f%%", item.progress * 100))"
         }
     }
 }

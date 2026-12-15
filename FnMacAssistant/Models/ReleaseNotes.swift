@@ -91,13 +91,13 @@ enum ReleaseNotes {
                 .init(tag: .new, text: "New top bar layout with a brand menu, back and forward navigation and section tabs. It replaces the side navigation rail."),
                 .init(tag: .new, text: "Dashboard with the guided setup for IPATool, UnfairPlay, Direct Install and Sidelight. It replaces the separate Install section."),
                 .init(tag: .new, text: "A release notes window opens at launch when a new version is available or when this version's notes have not been shown yet."),
-                .init(tag: .new, text: "Versions tab: the single place to choose a Fortnite IPA. Each build shows its exact version, its type (for example Regular or Tweak) and a Recommended, Untested, Installed or Downloaded badge. Select one, then download and install it from the same card."),
-                .init(tag: .update, text: "The Home button follows the version selected in Versions: Download, Install, Update, Apply Patch or Play."),
-                .init(tag: .update, text: "The Dashboard IPA choice is a single menu: latest App Store version, a saved IPA or an IPA file."),
+                .init(tag: .update, text: "The app opens on the Dashboard. The Home and Versions tabs have been removed; Dashboard and Data are the main sections."),
+                .init(tag: .new, text: "Credits and community links (Discord, GitHub, guide and the creator code) are in a Credits popover at the bottom of the window."),
+                .init(tag: .update, text: "The Dashboard IPA choice is a single menu: latest App Store version, a saved IPA or an IPA file. Install IPA from File… (Command-O) and dropping an IPA on the window use it."),
                 .init(tag: .update, text: "The FAQ is searchable and covers the most common install, launch, controls and storage questions."),
                 .init(tag: .new, text: "Releases timeline with the version history grouped by month."),
                 .init(tag: .update, text: "Update Assistant and Game Assets have been removed."),
-                .init(tag: .update, text: "Download, installer and Dashboard progress appear in the bottom status bar, and its buttons stay in sync with the Home and Versions buttons. Install confirmations and errors are shown as alerts."),
+                .init(tag: .update, text: "Dashboard progress appears in the bottom status bar."),
                 .init(tag: .bugFix, text: "The Releases tab no longer reappears on every launch. It is shown only while release notes are open.")
             ]
         ),

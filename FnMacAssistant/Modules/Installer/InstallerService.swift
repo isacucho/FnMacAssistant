@@ -23,16 +23,6 @@ final class InstallerService: ObservableObject {
         var bytesText: String?
     }
 
-    struct PendingReplacement {
-        let file: URL
-        let identity: InstallIdentity
-        let target: URL
-        let cleanup: TemporaryIPA?
-    }
-
-    @Published private(set) var catalog: [IPAEntry] = []
-    @Published private(set) var isLoadingCatalog = false
-    @Published private(set) var catalogError: String?
     @Published private(set) var installKind: FortniteInstallKind = .none
     @Published private(set) var installedVersion: String?
     @Published private(set) var installedRuntimeVersion: String?
@@ -44,8 +34,6 @@ final class InstallerService: ObservableObject {
     @Published private(set) var runtimeStatus = ""
     @Published private(set) var repairStatus = ""
     @Published private(set) var backupURL: URL?
-    @Published private(set) var testedVersions: [String] = []
-    @Published var pendingReplacement: PendingReplacement?
     @Published var pendingRuntimeCheck: InstalledRuntimeCheck?
     @Published var selectedProfile: FnMacCompatibilityProfile = .recommended
     @Published var allowUntested: Bool = false {
@@ -55,10 +43,7 @@ final class InstallerService: ObservableObject {
         }
     }
 
-    private var transfer: IPATransfer?
-    private var catalogTask: Task<Void, Never>?
-
-    var isBusy: Bool { job != nil || pendingReplacement != nil }
+    var isBusy: Bool { job != nil }
 
     var destinationFolder: URL {
         (try? Installer.destination()) ?? URL(fileURLWithPath: "/Applications", isDirectory: true)
@@ -77,15 +62,10 @@ final class InstallerService: ObservableObject {
         return FileManager.default.fileExists(atPath: templateURL.appendingPathComponent("Contents/MacOS/Fortnite").path)
     }
 
-    var canInstall: Bool {
-        !isBusy && isTemplateAvailable && !installKind.isSideloadAtTarget(targetApp)
-    }
-
     private init() {
         let store = FnMacOptions.defaults
         selectedProfile = FnMacCompatibilityProfile.selected(in: store)
         allowUntested = FnMacOptions.allowUntestedIPAs
-        testedVersions = sortedTestedVersions()
         refreshInstallState()
     }
 
@@ -99,195 +79,6 @@ final class InstallerService: ObservableObject {
             installedRuntimeVersion = nil
         }
         refreshProfileStatus()
-    }
-
-    func refreshTestedBuilds() {
-        DispatchQueue.global(qos: .utility).async {
-            _ = SupportedBuilds.refresh()
-            DispatchQueue.main.async {
-                self.testedVersions = self.sortedTestedVersions()
-            }
-        }
-    }
-
-    func isTested(_ entry: IPAEntry) -> Bool {
-        guard let version = entry.gameVersion else { return false }
-        return testedVersions.contains(version)
-    }
-
-    private func sortedTestedVersions() -> [String] {
-        SupportedBuilds.supportedVersions.sorted { $0.compare($1, options: .numeric) == .orderedAscending }
-    }
-
-    func loadCatalog(force: Bool = false) {
-        guard !isLoadingCatalog, force || catalog.isEmpty else { return }
-        isLoadingCatalog = true
-        catalogError = nil
-        refreshTestedBuilds()
-        catalogTask = Task { [weak self] in
-            let result = await Self.fetchCatalog()
-            guard let self else { return }
-            self.isLoadingCatalog = false
-            switch result {
-            case .success(let entries):
-                self.catalog = entries
-            case .failure(let error):
-                self.catalogError = error.localizedDescription
-            }
-        }
-    }
-
-    nonisolated private static func fetchCatalog() async -> Result<[IPAEntry], Error> {
-        do {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 30
-            configuration.urlCache = nil
-            let session = URLSession(configuration: configuration)
-            var request = URLRequest(url: IPAEntry.catalogURL)
-            request.cachePolicy = .reloadIgnoringLocalCacheData
-            let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-                  let final = http.url, IPAEntry.secure(final) else {
-                throw DownloadError("The IPA list could not be downloaded.")
-            }
-            return .success(try IPAEntry.decode(data))
-        } catch {
-            return .failure(error)
-        }
-    }
-
-    func downloadAndInstall(_ entry: IPAEntry) {
-        guard !isBusy else { return }
-        guard prepareForInstall() else { return }
-        lastError = nil
-        lastResult = nil
-        job = Job(kind: .download, title: entry.displayName, message: "Starting download…", progress: 0, bytesText: nil)
-        let transfer = IPATransfer(maximum: 5 * 1024 * 1024 * 1024, progress: { received, total in
-            DispatchQueue.main.async {
-                guard var job = self.job, job.kind == .download else { return }
-                job.message = "Downloading IPA…"
-                job.progress = total > 0 ? Double(received) / Double(total) : nil
-                job.bytesText = Self.bytesText(received, total)
-                self.job = job
-            }
-        }) { result in
-            DispatchQueue.main.async {
-                self.transfer = nil
-                switch result {
-                case .success(let temporary):
-                    self.beginInstall(temporary.file, displayName: entry.displayName, cleanup: temporary)
-                case .failure(let error):
-                    self.job = nil
-                    self.lastError = error.localizedDescription
-                }
-            }
-        }
-        self.transfer = transfer
-        transfer.start(entry.downloadURL)
-    }
-
-    func cancelDownload() {
-        guard let transfer, job?.kind == .download else { return }
-        transfer.cancel()
-        self.transfer = nil
-        job = nil
-        lastResult = "Download cancelled."
-    }
-
-    func chooseAndInstallIPA() {
-        guard !isBusy else { return }
-        let panel = NSOpenPanel()
-        panel.title = "Choose a Fortnite IPA"
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        if let ipa = UTType(filenameExtension: "ipa") {
-            panel.allowedContentTypes = [ipa]
-        }
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        install(file: url)
-    }
-
-    func install(file: URL) {
-        guard !isBusy else { return }
-        guard prepareForInstall() else { return }
-        lastError = nil
-        lastResult = nil
-        let name = file.deletingPathExtension().lastPathComponent
-            .replacingOccurrences(of: "_", with: " ")
-            .replacingOccurrences(of: "-", with: " ")
-        beginInstall(file, displayName: name, cleanup: nil)
-    }
-
-    private func prepareForInstall() -> Bool {
-        refreshInstallState()
-        guard isTemplateAvailable else {
-            lastError = "The bundled Fortnite.app template is missing from FnMacAssistant. Rebuild FnMacAssistant with FnMacInstaller next to it (see README, Building from source)."
-            return false
-        }
-        if installKind.isSideloadAtTarget(targetApp) {
-            lastError = "A sideloaded Fortnite.app already exists in Applications. It is managed by the Patch section and will not be replaced. Remove it first to install with FnMacAssistant."
-            return false
-        }
-        return true
-    }
-
-    private func beginInstall(_ file: URL, displayName: String, cleanup: TemporaryIPA?) {
-        let target = targetApp
-        do {
-            if let identity = try InstallTransaction.existing(at: target) {
-                try InstallTransaction.ensureClosed(target)
-                job = nil
-                pendingReplacement = PendingReplacement(file: file, identity: identity, target: target, cleanup: cleanup)
-                return
-            }
-        } catch {
-            cleanup?.cleanup()
-            job = nil
-            lastError = error.localizedDescription
-            return
-        }
-        performInstall(file, displayName: displayName, replacement: nil, cleanup: cleanup)
-    }
-
-    func confirmReplacement() {
-        guard let pending = pendingReplacement else { return }
-        pendingReplacement = nil
-        let name = pending.file.deletingPathExtension().lastPathComponent
-        performInstall(pending.file, displayName: name, replacement: pending.identity, cleanup: pending.cleanup)
-    }
-
-    func cancelReplacement() {
-        pendingReplacement?.cleanup?.cleanup()
-        pendingReplacement = nil
-        lastResult = "Installation cancelled. The existing Fortnite.app was not changed."
-    }
-
-    private func performInstall(_ file: URL, displayName: String, replacement: InstallIdentity?, cleanup: TemporaryIPA?) {
-        job = Job(kind: .install, title: displayName, message: "Preparing \(file.lastPathComponent)…", progress: nil, bytesText: nil)
-        let destination = destinationFolder
-        let allowUntested = FnMacOptions.allowUntestedIPAs
-        let dylibs = optionalDylibs
-        DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result {
-                try Installer.extract(file, to: destination, patch: true, replacement: replacement, allowUntested: allowUntested, optionalDylibs: dylibs) { message in
-                    DispatchQueue.main.async {
-                        self.job?.message = message
-                    }
-                }
-            }
-            DispatchQueue.main.async {
-                cleanup?.cleanup()
-                self.job = nil
-                switch result {
-                case .success(let installation):
-                    self.lastResult = "Installed at \(installation.app.path)" + (installation.experimental ? ". Experimental build: compatibility has not been validated." : ".")
-                case .failure(let error):
-                    self.lastError = error.localizedDescription
-                }
-                self.refreshInstallState()
-            }
-        }
     }
 
     func addOptionalDylibs() {
@@ -495,23 +286,5 @@ final class InstallerService: ObservableObject {
     func clearMessages() {
         lastError = nil
         lastResult = nil
-    }
-
-    nonisolated static func bytesText(_ received: Int64, _ total: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useMB, .useGB]
-        formatter.countStyle = .file
-        let done = formatter.string(fromByteCount: received)
-        guard total > 0 else { return done }
-        return "\(done) / \(formatter.string(fromByteCount: total))"
-    }
-}
-
-nonisolated extension FortniteInstallKind {
-    func isSideloadAtTarget(_ target: URL) -> Bool {
-        if case .sideload(let url) = self {
-            return url.standardizedFileURL.path == target.standardizedFileURL.path
-        }
-        return false
     }
 }

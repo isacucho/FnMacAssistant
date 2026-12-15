@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -65,6 +66,16 @@ struct V3DashboardView: View {
             inspectIPA(url)
             return true
         } isTargeted: { dropTargeted = $0 }
+        .onReceive(AppRouter.shared.$pendingIPA.compactMap { $0 }) { url in
+            AppRouter.shared.pendingIPA = nil
+            guard !archiveBusy, setup.installationTask == nil else { return }
+            inspectIPA(url)
+        }
+        .onReceive(AppRouter.shared.$importIPARequested.filter { $0 }) { _ in
+            AppRouter.shared.importIPARequested = false
+            guard !archiveBusy, setup.installationTask == nil else { return }
+            DispatchQueue.main.async { importIPA() }
+        }
         .overlay {
             if dropTargeted {
                 IPADropHighlight(title: "Drop to use this IPA")

@@ -20,43 +20,45 @@ struct FAQView: View {
             answer: """
 - A Mac with an Apple silicon (M-series) chip. Fortnite for iOS does not run on Intel Macs.
 - macOS 15.1 or later. Beta versions of macOS are usually not supported.
-- An Apple ID only if you sideload or download from the App Store in the Dashboard. Installing from Versions doesn’t need one.
+- An Apple ID to download Fortnite from the App Store or to sideload. Installing a decrypted IPA you already have with **Direct Install** doesn’t need one.
 
-On macOS 26.4 or later, use a Regular or Tweak IPA. The Clean IPA does not work there.
+Open **Setup…** in the **Dashboard** to choose an installation method and get the tools it needs.
 """
         ),
         FAQItem(
             category: .start,
-            question: "Which version should I pick?",
+            question: "Which IPA and tweaks should I use?",
             answer: """
-Open **Versions** and pick the one marked **Recommended**. It is the newest build tested with FnMacAssistant. Builds marked **Untested** may not work.
+In the **Dashboard**, the **IPA** menu chooses the source:
+- **Latest from the App Store**: downloads the current version with IPATool and decrypts it with UnfairPlay.
+- **Saved IPA**: a copy you saved earlier with **Save This IPA for Reinstalling**.
+- **Choose IPA File…**: a decrypted IPA you already have. You can also drop an IPA on the window or press **Command + O**.
 
-Builds come in different types. The type is shown next to each version, and its notes explain what it includes. The most common are:
-- **Regular**: macOS fullscreen patch and no device restriction.
-- **Tweak**: everything in Regular plus FnMacTweak (pointer lock with Left Option, 120 FPS option, graphics presets and the P options menu).
-- **Clean**: the unmodified IPA. Useful for debugging; it may show black bars.
+The tweak list in the Dashboard comes from the FnMacAssistant catalogue. The recommended tweaks are selected by default; FnMacTweak adds pointer lock with Left Option, a 120 FPS option, graphics presets and the P options menu.
 """
         ),
         FAQItem(
             category: .start,
             question: "How do I install Fortnite?",
             answer: """
-1. Open **Versions**, select a version and click **Download**.
-2. When the download finishes, click **Install**. The Home button does the same for the selected version.
-3. Click **Play** on Home. Fortnite downloads its game data the first time it opens.
-
-The Dashboard offers other methods: **Sideload** (signs with your Apple ID through Sidelight), **Direct Install** (downloads from the App Store with IPATool) and **Export IPA** (for external signing tools).
+1. Open the **Dashboard** and click **Setup…** to choose an installation method:
+   - **Direct Install**: prepares Fortnite for this Mac and signs it locally.
+   - **Sideload**: signs with your Apple ID through Sidelight.
+   - **Export IPA**: creates a patched IPA for external signing tools.
+2. Choose the IPA source and the tweaks you want.
+3. Click **Install**. Progress appears in the status bar at the bottom of the window.
+4. Open Fortnite with **Fortnite > Play Fortnite** (**Shift + Command + P**). It downloads its game data the first time it opens.
 """
         ),
         FAQItem(
             category: .start,
             question: "How do I update Fortnite?",
             answer: """
-When a newer recommended version is available, Home shows **Update to …**. Click it to download and install the update. Your game data is kept.
+The **Dashboard** shows the installed version next to the latest App Store version. When a newer one is available, choose **Latest from the App Store** (or a newer IPA file) and click **Install** again. Your game data is kept.
 
-Sideloaded copies: install the new IPA with the same Apple ID you used before, then open **Patch** and click **Apply Patch**.
+Sideloaded copies: install the new IPA with the same Apple ID you used before.
 
-New versions appear after each game update once they have been prepared and tested. Follow the Discord server to know when they are ready.
+Follow the Discord server to know when a game update is supported.
 """
         ),
         FAQItem(
@@ -86,7 +88,7 @@ This happens with sideloaded copies. Free Apple ID signing expires after 7 days.
 3. Open Fortnite once and let it close by itself.
 4. Apply the patch in FnMacAssistant, then open Fortnite again.
 
-Copies installed from Versions are signed on your Mac and don’t expire.
+Copies installed with **Direct Install** in the Dashboard are signed on your Mac and don’t expire.
 """
         ),
         FAQItem(
@@ -126,7 +128,7 @@ A new container is usually created only when you sideload with a different Apple
             category: .gameplay,
             question: "Keyboard and mouse don’t work well, or the cursor disappears.",
             answer: """
-Use the **Tweak** IPA. It includes FnMacTweak:
+Install with **FnMacTweak** selected in the Dashboard’s tweak list:
 - Press **Left Option** to lock or unlock the pointer.
 - Press **P** to open the options menu, for example to change mouse sensitivity.
 
@@ -141,7 +143,7 @@ Key bindings can’t be changed in game. Third-party tools such as Karabiner-Ele
             answer: """
 Controllers don’t work on the login screen, the terms screen or some popups. Use one of these:
 - Press **Command + ,** in Fortnite, turn on **Touch Alternatives**, then hold **Option** to use your trackpad as a touchscreen.
-- Use the Tweak IPA, which lets the mouse click mobile buttons.
+- Install with FnMacTweak, which lets the mouse click mobile buttons.
 
 If a notifications popup won’t close, quit and reopen Fortnite.
 """
@@ -150,7 +152,7 @@ If a notifications popup won’t close, quit and reopen Fortnite.
             category: .gameplay,
             question: "The game is stuck at 30 FPS.",
             answer: """
-The lobby always runs at 30 FPS. In a match, choose 60 or 120 FPS in Fortnite’s graphics settings. 120 FPS needs a 120 Hz display. If the option is missing, use the Tweak IPA, which unlocks it.
+The lobby always runs at 30 FPS. In a match, choose 60 or 120 FPS in Fortnite’s graphics settings. 120 FPS needs a 120 Hz display. If the option is missing, install with FnMacTweak, which unlocks it.
 """
         ),
         FAQItem(
@@ -168,7 +170,7 @@ If the problem started after a game update, ask on the Discord server. Fixes for
             category: .data,
             question: "Can I keep the game data on an external drive?",
             answer: """
-Yes, with an IPA that includes FnMacTweak 1.0.3 or later (Tweak IPAs after 39.11).
+Yes, when Fortnite is installed with FnMacTweak 1.0.3 or later.
 
 1. Open Fortnite at least once after installing.
 2. In Fortnite, press **P**, open the 🔗 tab, click **Select Fortnite data Folder** and choose an empty folder or one that already has Fortnite data.
