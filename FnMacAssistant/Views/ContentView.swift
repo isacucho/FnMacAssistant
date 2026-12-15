@@ -15,8 +15,8 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var router = AppRouter.shared
     @State private var dropTargeted = false
-    @State private var selection: SidebarSection = .dashboard
-    @AppStorage(SidebarSection.storageKey) private var startupSidebarSectionRaw = SidebarSection.dashboard.rawValue
+    @State private var selection: SidebarSection = .home
+    @AppStorage(SidebarSection.storageKey) private var startupSidebarSectionRaw = SidebarSection.home.rawValue
     @State private var backStack: [SidebarSection] = []
     @State private var forwardStack: [SidebarSection] = []
     @State private var isTraversingHistory = false
@@ -92,6 +92,8 @@ struct ContentView: View {
 
                 ZStack {
                     switch selection {
+                    case .home:
+                        HomeView(selection: $selection)
                     case .dashboard:
                         V3DashboardView()
                     case .patch:
@@ -787,6 +789,7 @@ struct ContentView: View {
 }
 
 enum SidebarSection: String, CaseIterable, Identifiable {
+    case home
     case dashboard
     case patch
     case dataManagement
@@ -794,7 +797,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case faq
     case settings
 
-    static let tabs: [SidebarSection] = [.dashboard, .dataManagement]
+    static let tabs: [SidebarSection] = [.home, .dashboard, .dataManagement]
     static let storageKey = "startupSidebarSection"
 
     var id: String { rawValue }
@@ -804,12 +807,14 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     }
 
     static func startupSection(from raw: String) -> SidebarSection {
-        guard let section = SidebarSection(rawValue: raw), section.isStartupSelectable else { return .dashboard }
+        guard let section = SidebarSection(rawValue: raw), section.isStartupSelectable else { return .home }
         return section
     }
 
     var title: String {
         switch self {
+        case .home:
+            return "Home"
         case .dashboard:
             return "Dashboard"
         case .patch:
@@ -836,6 +841,8 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 
     var systemImage: String {
         switch self {
+        case .home:
+            return "house.fill"
         case .releases:
             return "list.bullet.rectangle.portrait.fill"
         case .dashboard:

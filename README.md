@@ -30,14 +30,15 @@ You can also support me through buy me a coffee!
 
 ## Guide
 
-FnMacAssistant 3 uses a top tab bar with two tabs (`⌘1`–`⌘2`). The app opens on the Dashboard by default (change it in Settings > Open on startup):
+FnMacAssistant 3 uses a top tab bar with three tabs (`⌘1`–`⌘3`). The app opens on Home by default (change it in Settings > Open on startup):
 
 | Tab | What it does |
 |---|---|
+| Home | Launcher banner with the installed and App Store versions and one primary button that follows your install (Play, Install or Update, which opens the Dashboard), Show in Finder, the FAQ shortcut, community links and credits. |
 | Dashboard | Installed and App Store versions, installation method (direct install, sideloading or IPA export), tweak selection and IPA source (App Store, saved IPA or a local file). |
 | Data | Moves or cleans Fortnite game data. |
 
-FAQ and Console are in the top bar and in the menu bar (`Help` and `View`). Settings open in a standard Settings window (`⌘,`). The `Patch` tool for sideloaded copies is available from the app icon menu when advanced tools are enabled in Settings. Credits and community links are in the `Credits` button at the bottom of the window.
+FAQ and Console are in the top bar and in the menu bar (`Help` and `View`). Settings open in a standard Settings window (`⌘,`). The `Patch` tool for sideloaded copies is available from the app icon menu when advanced tools are enabled in Settings. Credits and community links are on Home and in the `Credits` button at the bottom of the window.
 
 macOS integration:
 
@@ -45,7 +46,7 @@ macOS integration:
 - The `Fortnite` menu and the Dock menu have `Play Fortnite` and `Show Fortnite in Finder`.
 - Active installs show progress on the Dock icon and keep the Mac from going to sleep. A badge appears when a FnMacAssistant update is available.
 - Notifications for finished Dashboard tasks and Fortnite updates (toggle in Settings).
-- Shortcuts and Spotlight actions: `Play Fortnite` and `Open Fortnite Dashboard`.
+- Shortcuts and Spotlight actions: `Play Fortnite`, `Open FnMacAssistant Home` and `Open Fortnite Dashboard`.
 
 > [!NOTE]
 > To get full app functionality, you need to give FnMacAssistant Full Disk Access.
@@ -57,7 +58,7 @@ macOS integration:
 1. Download [FnMacAssistant](https://github.com/isacucho/FnMacAssistant/releases/latest) and drag it to your Applications folder.
 2. Open FnMacAssistant. On the `Dashboard`, click `Setup…` and choose `Direct Install`. Setup installs IPATool and UnfairPlay to download and decrypt Fortnite from the App Store (this needs an Apple ID). With a decrypted IPA you already have, no Apple ID is needed.
 3. Choose the IPA source (latest from the App Store, a saved IPA or `Choose IPA File…`) and the tweaks, then click `Install`.
-4. When the status bar shows the task finished, open Fortnite (`Fortnite > Play Fortnite`). Fortnite downloads its game data in game on first launch.
+4. When the status bar shows the task finished, press `Play` on Home (or `Fortnite > Play Fortnite`). Fortnite downloads its game data in game on first launch.
 
 Direct install copies are signed locally and do not use the sideload patch.
 

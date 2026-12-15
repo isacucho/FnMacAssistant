@@ -20,7 +20,7 @@ struct SettingsView: View {
     @AppStorage("showAdvancedTools") private var showAdvancedTools = false
     @AppStorage("notificationsEnabled") private var notificationsEnabled = true
     @AppStorage("appTempFolderPath") private var appTempFolderPath = ""
-    @AppStorage(SidebarSection.storageKey) private var startupSidebarSectionRaw = SidebarSection.dashboard.rawValue
+    @AppStorage(SidebarSection.storageKey) private var startupSidebarSectionRaw = SidebarSection.home.rawValue
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
 
     var body: some View {

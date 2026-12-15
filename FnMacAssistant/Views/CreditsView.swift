@@ -7,7 +7,7 @@ struct CreditsView: View {
 
     static let creatorCode = "ISACUCHO"
 
-    private let credits: [(name: String, role: String)] = [
+    static let credits: [(name: String, role: String)] = [
         ("isacucho", "Main Developer"),
         ("rt2746 & Inventor", "FnMacTweak"),
         ("itsalexito", "Bypass"),
@@ -16,7 +16,7 @@ struct CreditsView: View {
         ("Jasonsika", "App icon")
     ]
 
-    private let links: [(title: String, systemImage: String, url: String)] = [
+    static let links: [(title: String, systemImage: String, url: String)] = [
         ("Discord", "bubble.left.and.bubble.right", "https://discord.gg/nfEBGJBfHD"),
         ("GitHub", "chevron.left.forwardslash.chevron.right", "https://github.com/isacucho/FnMacAssistant"),
         ("Guide", "book", "https://github.com/isacucho/FnMacAssistant#readme")
@@ -32,7 +32,7 @@ struct CreditsView: View {
                 Text("Credits")
                     .font(.headline)
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                    ForEach(Array(credits.enumerated()), id: \.offset) { _, credit in
+                    ForEach(Array(Self.credits.enumerated()), id: \.offset) { _, credit in
                         GridRow {
                             Text(credit.name)
                                 .font(.callout.weight(.semibold))
@@ -73,7 +73,7 @@ struct CreditsView: View {
             Divider()
 
             HStack(spacing: 8) {
-                ForEach(links, id: \.title) { link in
+                ForEach(Self.links, id: \.title) { link in
                     if let url = URL(string: link.url) {
                         Link(destination: url) {
                             Label(link.title, systemImage: link.systemImage)

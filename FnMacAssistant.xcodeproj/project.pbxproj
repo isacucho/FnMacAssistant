@@ -28,6 +28,7 @@
 		30C9CF0C2F3BBF2900A7EE45 /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30C9CF0B2F3BBF2900A7EE45 /* UpdateChecker.swift */; };
 		30DCE0012F7E1002000D6758 /* DataManagementManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30DCE0002F7E1002000D6758 /* DataManagementManager.swift */; };
 		31B2C3012F90000100C0A002 /* CreditsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B2C3012F90000100C0A001 /* CreditsView.swift */; };
+		31B2C3012F90000100C0A004 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B2C3012F90000100C0A003 /* HomeView.swift */; };
 		F39855FA4CC6C899AAD32818 /* InstallTransaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = F38E87B533F31CB282F68B9F /* InstallTransaction.swift */; };
 		F3268501F619E1F9A36B301C /* SupportedBuilds.swift in Sources */ = {isa = PBXBuildFile; fileRef = F382797203D71434BDE71A3E /* SupportedBuilds.swift */; };
 		F3F377D819CC32E619CEC833 /* ExperimentalIPA.swift in Sources */ = {isa = PBXBuildFile; fileRef = F319F48544227AF6606FE2D0 /* ExperimentalIPA.swift */; };
@@ -98,6 +99,7 @@
 		30C9CF0B2F3BBF2900A7EE45 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
 		30DCE0002F7E1002000D6758 /* DataManagementManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataManagementManager.swift; sourceTree = "<group>"; };
 		31B2C3012F90000100C0A001 /* CreditsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreditsView.swift; sourceTree = "<group>"; };
+		31B2C3012F90000100C0A003 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		F38E87B533F31CB282F68B9F /* InstallTransaction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallTransaction.swift; sourceTree = "<group>"; };
 		F382797203D71434BDE71A3E /* SupportedBuilds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportedBuilds.swift; sourceTree = "<group>"; };
 		F319F48544227AF6606FE2D0 /* ExperimentalIPA.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentalIPA.swift; sourceTree = "<group>"; };
@@ -213,6 +215,7 @@
 				98A0CCDDEEFF000000000009 /* V3TweakSelectionView.swift */,
 				98A0CCDDEEFF000000000008 /* V3SetupView.swift */,
 				31B2C3012F90000100C0A001 /* CreditsView.swift */,
+				31B2C3012F90000100C0A003 /* HomeView.swift */,
 				F31F78A30AB133B9A8E555ED /* TopBar.swift */,
 				A1C0FFEE00000000000000B1 /* AppCommands.swift */,
 				A7C1E0F1A2B3C4D5E6F70001 /* StyledMenu.swift */,
@@ -433,6 +436,7 @@
 				98A0CCDDEEFF000000000101 /* V3DashboardView.swift in Sources */,
 				98A0CCDDEEFF0000000001F2 /* ToolConsoleView.swift in Sources */,
 				31B2C3012F90000100C0A002 /* CreditsView.swift in Sources */,
+				31B2C3012F90000100C0A004 /* HomeView.swift in Sources */,
 				307BD8BE2F33D7B100FB5A9C /* FAQView.swift in Sources */,
 				3008A9112EBD2FCC00647857 /* FnMacAssistantApp.swift in Sources */,
 				F39855FA4CC6C899AAD32818 /* InstallTransaction.swift in Sources */,

@@ -72,6 +72,7 @@ private struct FortniteCommands: View {
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .disabled(!installed)
         Divider()
+        Button("Home") { AppRouter.shared.show(.home) }
         Button("Dashboard") { AppRouter.shared.show(.dashboard) }
     }
 }

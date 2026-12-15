@@ -246,6 +246,18 @@ struct PlayFortniteIntent: AppIntent {
     }
 }
 
+struct OpenHomeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open FnMacAssistant Home"
+    static var description = IntentDescription("Opens FnMacAssistant on the Home tab.")
+    static var openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        AppRouter.shared.show(.home)
+        return .result()
+    }
+}
+
 struct OpenDashboardIntent: AppIntent {
     static var title: LocalizedStringResource = "Open Fortnite Dashboard"
     static var description = IntentDescription("Opens FnMacAssistant on the Dashboard.")
@@ -268,6 +280,12 @@ struct FnMacAppShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Play Fortnite",
             systemImageName: "gamecontroller.fill"
+        )
+        AppShortcut(
+            intent: OpenHomeIntent(),
+            phrases: ["Open \(.applicationName) Home"],
+            shortTitle: "FnMacAssistant Home",
+            systemImageName: "house.fill"
         )
         AppShortcut(
             intent: OpenDashboardIntent(),
