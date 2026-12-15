@@ -11,20 +11,23 @@ import AppKit
 @main
 struct FnMacAssistantApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var downloadManager = DownloadManager()
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
+    @Environment(\.openWindow) private var openWindow
     private let windowSize = CGSize(width: 900, height: 510)
 
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .environmentObject(downloadManager)
                 .frame(minWidth: windowSize.width, minHeight: windowSize.height)
         }
         .defaultSize(width: windowSize.width, height: windowSize.height)
         .windowResizability(.contentMinSize)
         .windowToolbarStyle(.unifiedCompact)
         .commands {
+            CommandGroup(after: .toolbar) {
+                Button("Show Console") { openWindow(id: "tool-console") }
+                    .keyboardShortcut("l", modifiers: [.command, .option])
+            }
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") {
                     sparkleUpdater.checkForUpdates()
@@ -32,6 +35,12 @@ struct FnMacAssistantApp: App {
                 .disabled(!sparkleUpdater.canCheckForUpdates)
             }
         }
+
+        Window("Console", id: "tool-console") {
+            ToolConsoleView()
+        }
+        .defaultSize(width: 760, height: 390)
+        .defaultLaunchBehavior(.suppressed)
     }
 }
 

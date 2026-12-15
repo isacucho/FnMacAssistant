@@ -40,8 +40,10 @@ final class UpdateAssistantManager: NSObject, ObservableObject, URLSessionDataDe
     private let fortniteGameRelative = "Data/Documents/FortniteGame"
     private let logRelativePath = "Data/Documents/FortniteGame/Saved/Logs/FortniteGame.log"
     private let stagedDownloadsFolderName = "staged-downloads"
-    private let fortniteDefaultTagsPath =
-        "/Applications/Fortnite.app/Wrapper/FortniteClient-IOS-Shipping.app/cookeddata/fortnitegame/content/defaulttags"
+    private var fortniteDefaultTagsPath: String {
+        V3Sideloading.installedGameResources
+            .appendingPathComponent("cookeddata/fortnitegame/content/defaulttags", isDirectory: true).path
+    }
 
     private var assistantTask: Task<Void, Never>?
     private var logLines: [String] = []

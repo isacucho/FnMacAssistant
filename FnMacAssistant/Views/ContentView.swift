@@ -11,22 +11,23 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var selection: SidebarSection = .home
     @AppStorage("startupSidebarSection") private var startupSidebarSectionRaw = SidebarSection.home.rawValue
+    @AppStorage("showAdvancedTools") private var showAdvancedTools = false
+    @AppStorage("v3ShowUnfinishedSetup") private var showUnfinishedSetup = true
+    @State private var showingV3Setup = false
     @State private var isSidebarVisible: Bool = true
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
     @ObservedObject private var dataManager = DataManagementManager.shared
     @ObservedObject private var patchManager = PatchManager.shared
     @ObservedObject private var containerLocator = FortniteContainerLocator.shared
-    @ObservedObject private var ipaFetcher = IPAFetcher.shared
     @AppStorage("suppressPrereleasePopupVersion") private var suppressPrereleasePopupVersion = ""
-    @State private var startupSheet: StartupSheet?
-    @State private var didPresentUnsupportedMacOSSheet = false
+    @State private var showingPrereleaseNotice = false
     @State private var showExternalDriveWarning = false
     @State private var showDataPathResetPrompt = false
     @State private var startupIssuePath = ""
     @State private var showStartupOperationError = false
     @State private var startupOperationErrorMessage = ""
     @State private var acknowledgedExternalDisconnectPath: String?
-    @State private var showStartupFullDiskAlert = false
+    @State private var showStartupContainerAccessAlert = false
     @State private var showStartupDuplicateContainersSheet = false
     @State private var startupSelectedContainer: FortniteContainerLocator.ContainerCandidate?
     @State private var startupExtraContainers: [FortniteContainerLocator.ContainerCandidate] = []
@@ -75,9 +76,9 @@ struct ContentView: View {
                 ZStack {
                     switch selection {
                     case .home:
-                        HomeView(selection: $selection)
-                    case .downloads:
-                        DownloadsView(downloadManager: DownloadManager.shared)
+                        V3DashboardView()
+                    case .legacyHome:
+                        HomeView()
                     case .patch:
                         PatchView()
                     case .gameAssets:
@@ -99,30 +100,20 @@ struct ContentView: View {
             colorScheme == .dark ? .ultraThickMaterial : .regularMaterial,
             for: .window
         )
-        .sheet(item: $startupSheet) { sheet in
-            switch sheet {
-            case .prerelease:
-                UpdatePromptSheet(
-                    title: "Pre-release Build",
-                    message: prereleaseMessage,
-                    suppressLabel: "Do not show again",
-                    suppressValue: prereleaseSuppressBinding,
-                    primaryTitle: "Open Discord",
-                    primaryAction: openDiscord,
-                    secondaryTitle: "Close",
-                    onDismiss: { startupSheet = nil }
-                )
-            case .unsupportedMacOS:
-                StartupNoticeSheet(
-                    title: ipaFetcher.macOSSupportStatus?.title ?? "Unsupported macOS Version",
-                    message: ipaFetcher.macOSSupportStatus?.message ?? "This macOS version is not currently supported.",
-                    primaryTitle: "Close",
-                    onDismiss: {
-                        didPresentUnsupportedMacOSSheet = true
-                        startupSheet = nil
-                    }
-                )
-            }
+        .sheet(isPresented: $showingV3Setup, onDismiss: showPrereleaseNoticeIfNeeded) {
+            V3SetupView(model: V3SetupModel.shared)
+        }
+        .sheet(isPresented: $showingPrereleaseNotice) {
+            UpdatePromptSheet(
+                title: "Pre-release Build",
+                message: prereleaseMessage,
+                suppressLabel: "Do not show again",
+                suppressValue: prereleaseSuppressBinding,
+                primaryTitle: "Open Discord",
+                primaryAction: openDiscord,
+                secondaryTitle: "Close",
+                onDismiss: { showingPrereleaseNotice = false }
+            )
         }
         .alert("External Drive Not Connected", isPresented: $showExternalDriveWarning) {
             Button("Check Again") {
@@ -154,12 +145,11 @@ struct ContentView: View {
         } message: {
             Text(startupOperationErrorMessage)
         }
-        .alert("Full Disk Access Needed", isPresented: $showStartupFullDiskAlert) {
-            Button("Open Privacy & Security") {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy") {
-                    NSWorkspace.shared.open(url)
-                } else if let fallback = URL(string: "x-apple.systempreferences:com.apple.preference.security") {
-                    NSWorkspace.shared.open(fallback)
+        .alert("Select a Fortnite Container", isPresented: $showStartupContainerAccessAlert) {
+            Button("Select Fortnite Container…") {
+                if let url = containerLocator.chooseFortniteContainer() {
+                    containerLocator.manuallySetContainer(path: url.path)
+                    resumePendingContainerWorkflowIfNeeded()
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -195,6 +185,7 @@ struct ContentView: View {
             ambiguousContainersSheet
         }
         .toolbar {
+            ToolbarItem(placement: .primaryAction) { ToolConsoleButton() }
             ToolbarItem(placement: .navigation) {
                 Button(action: {
                     withAnimation(.easeInOut(duration: 0.25)) {
@@ -228,29 +219,46 @@ struct ContentView: View {
                 await performStartupContainerDetectionIfNeeded(force: true)
             }
         }
+        .onChange(of: showAdvancedTools) { _, enabled in
+            if !enabled && selection.isAdvanced {
+                selection = .home
+            }
+            if !enabled && SidebarSection(rawValue: startupSidebarSectionRaw)?.isAdvanced == true {
+                startupSidebarSectionRaw = SidebarSection.home.rawValue
+            }
+        }
         .task {
-            if let startupSection = SidebarSection(rawValue: startupSidebarSectionRaw) {
+            let setup = V3SetupModel.shared
+            if setup.ipaTool == nil && !setup.busy { await setup.checkTool() }
+        }
+        .task {
+            while !Task.isCancelled {
+                await V3SetupModel.shared.checkRelease()
+                try? await Task.sleep(for: .seconds(7200))
+            }
+        }
+        .task {
+            showingV3Setup = showUnfinishedSetup && !V3SetupModel.shared.completed
+            if let startupSection = SidebarSection(rawValue: startupSidebarSectionRaw),
+               showAdvancedTools || !startupSection.isAdvanced {
                 selection = startupSection
             } else {
                 selection = .home
                 startupSidebarSectionRaw = SidebarSection.home.rawValue
             }
 
-            await ipaFetcher.fetchAvailableIPAs()
-            if sparkleUpdater.isPrereleaseBuild && !isPrereleaseSuppressedForCurrent {
-                startupSheet = .prerelease
-            }
-            queueUnsupportedMacOSSheetIfNeeded()
-
+            if !showingV3Setup { showPrereleaseNoticeIfNeeded() }
+        }
+        .task(id: showAdvancedTools) {
+            guard showAdvancedTools else { return }
             await performStartupContainerDetectionIfNeeded()
             performStartupDataPathCheck()
             await monitorExternalDriveDisconnects()
         }
-        .onChange(of: startupSheet) { _, newValue in
-            if newValue == nil {
-                queueUnsupportedMacOSSheetIfNeeded()
-            }
-        }
+    }
+
+    private func showPrereleaseNoticeIfNeeded() {
+        showingPrereleaseNotice = sparkleUpdater.isPrereleaseBuild && !isPrereleaseSuppressedForCurrent
     }
 
     private var prereleaseMessage: String {
@@ -272,17 +280,6 @@ struct ContentView: View {
                 }
             }
         )
-    }
-
-    private func queueUnsupportedMacOSSheetIfNeeded() {
-        guard ipaFetcher.macOSSupportStatus != nil else {
-            return
-        }
-        guard !didPresentUnsupportedMacOSSheet else { return }
-
-        if startupSheet == nil {
-            startupSheet = .unsupportedMacOS
-        }
     }
 
     private func openDiscord() {
@@ -356,11 +353,11 @@ struct ContentView: View {
         verifiedSelection: Bool = false
     ) {
         showStartupPatchFortniteAlert = false
-        showStartupFullDiskAlert = false
+        showStartupContainerAccessAlert = false
 
         if outcome.accessDenied {
             startupContainerWasVerified = false
-            showStartupFullDiskAlert = true
+            showStartupContainerAccessAlert = true
             return
         }
 
@@ -677,9 +674,11 @@ struct ContentView: View {
 
 // MARK: - Sidebar View
 struct SidebarView: View {
+    @AppStorage("showAdvancedTools") private var showAdvancedTools = false
     @Environment(\.colorScheme) private var colorScheme
     @Binding var selection: SidebarSection
-    @ObservedObject private var downloadManager = DownloadManager.shared
+    @State private var isAdvancedExpanded = false
+    @ObservedObject private var setup = V3SetupModel.shared
     @ObservedObject private var fortDLManager = FortDLManager.shared
     @ObservedObject private var updateAssistantManager = UpdateAssistantManager.shared
 
@@ -693,46 +692,41 @@ struct SidebarView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 SidebarButton(
-                    label: "Home",
+                    label: "Dashboard",
                     systemImage: "house.fill",
                     isSelected: selection == .home
                 ) { selection = .home }
 
                 SidebarButton(
-                    label: "IPA Downloads",
-                    systemImage: "square.and.arrow.down",
-                    isSelected: selection == .downloads
-                ) { selection = .downloads }
-
-                SidebarButton(
-                    label: "Patch",
-                    systemImage: "wrench.and.screwdriver.fill",
-                    isSelected: selection == .patch
-                ) { selection = .patch }
-                
-                SidebarButton(
-                    label: "Update Assistant",
-                    systemImage: "arrow.triangle.2.circlepath",
-                    isSelected: selection == .updateAssistant
-                ) { selection = .updateAssistant }
-
-                SidebarButton(
-                    label: "Game Assets",
-                    systemImage: "shippingbox.fill",
-                    isSelected: selection == .gameAssets
-                ) { selection = .gameAssets }
-
-                SidebarButton(
-                    label: "Data Manager",
-                    systemImage: "externaldrive.fill.badge.minus",
+                    label: SidebarSection.dataManagement.title,
+                    systemImage: SidebarSection.dataManagement.symbol,
                     isSelected: selection == .dataManagement
                 ) { selection = .dataManagement }
-                SidebarButton(
-                    label: "FAQ",
-                    systemImage: "questionmark.circle.fill",
-                    isSelected: selection == .faq
-                ) { selection = .faq }
-                
+
+                if showAdvancedTools {
+                    SidebarButton(
+                        label: "Advanced",
+                        systemImage: "wrench.and.screwdriver",
+                        isSelected: selection.isAdvanced && !isAdvancedExpanded,
+                        disclosureExpanded: isAdvancedExpanded
+                    ) {
+                        isAdvancedExpanded.toggle()
+                    }
+                    .accessibilityValue(isAdvancedExpanded ? "Expanded" : "Collapsed")
+
+                    if isAdvancedExpanded {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(SidebarSection.allCases.filter(\.isAdvanced)) { section in
+                                SidebarButton(
+                                    label: section.title,
+                                    systemImage: section.symbol,
+                                    isSelected: selection == section
+                                ) { selection = section }
+                            }
+                        }
+                        .padding(.leading, 12)
+                    }
+                }
                 SidebarButton(
                     label: "Settings",
                     systemImage: "gearshape.fill",
@@ -747,29 +741,23 @@ struct SidebarView: View {
 
             if hasAnyDownloadSummary {
                 VStack(alignment: .leading, spacing: 10) {
-                    if selection != .downloads, let active = downloadManager.downloads.first {
+                    if showsFortniteInstall {
                         downloadSummaryCard(
-                            title: "IPA Download",
-                            subtitle: active.fileName,
-                            progress: active.progress,
-                            progressLabel: ipaProgressText(for: active),
-                            stateLabel: ipaStateLabel(for: active),
-                            showClear: active.state == .finished,
-                            showCancel: active.state != .finished,
-                            onOpen: {
-                                selection = .downloads
-                            },
-                            onClear: {
-                                downloadManager.clearDownloads()
-                            },
-                            onCancel: {
-                                downloadManager.cancelCurrentDownload()
-                                downloadManager.clearDownloads()
-                            }
+                            title: "Fortnite",
+                            subtitle: setup.installationStatus ?? "Preparing…",
+                            progress: setup.installationProgress,
+                            progressLabel: "",
+                            stateLabel: "In progress",
+                            showClear: false,
+                            showCancel: true,
+                            subtitleLineLimit: 3,
+                            onOpen: { selection = .home },
+                            onClear: {},
+                            onCancel: { setup.installationTask?.cancel() }
                         )
                     }
 
-                    if selection != .gameAssets,
+                    if showAdvancedTools, selection != .gameAssets,
                        (fortDLManager.isDownloading || fortDLManager.isInstalling || fortDLManager.isDone) {
                         downloadSummaryCard(
                             title: "Game Assets",
@@ -791,7 +779,7 @@ struct SidebarView: View {
                         )
                     }
 
-                    if selection != .updateAssistant,
+                    if showAdvancedTools, selection != .updateAssistant,
                        (updateAssistantManager.isDownloading || updateAssistantManager.isDone) {
                         downloadSummaryCard(
                             title: "Update Assistant",
@@ -816,17 +804,33 @@ struct SidebarView: View {
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
             }
+            SidebarButton(
+                label: "Credits",
+                systemImage: SidebarSection.legacyHome.symbol,
+                isSelected: selection == .legacyHome
+            ) { selection = .legacyHome }
+            .padding(.horizontal, 8)
+            .padding(.bottom, 12)
         }
         .frame(width: 200)
+        .onChange(of: selection, initial: true) { _, section in
+            if section.isAdvanced { isAdvancedExpanded = true }
+        }
+        .onChange(of: showAdvancedTools) { _, enabled in
+            if !enabled { isAdvancedExpanded = false }
+        }
+    }
+
+    private var showsFortniteInstall: Bool {
+        selection != .home && setup.installationTask != nil
     }
 
     private var hasAnyDownloadSummary: Bool {
-        let hasIPADownload = selection != .downloads && downloadManager.downloads.first != nil
-        let hasAssetsDownload = selection != .gameAssets &&
+        let hasAssetsDownload = showAdvancedTools && selection != .gameAssets &&
             (fortDLManager.isDownloading || fortDLManager.isInstalling || fortDLManager.isDone)
-        let hasUpdateAssistant = selection != .updateAssistant &&
+        let hasUpdateAssistant = showAdvancedTools && selection != .updateAssistant &&
             (updateAssistantManager.isDownloading || updateAssistantManager.isDone)
-        return hasIPADownload || hasAssetsDownload || hasUpdateAssistant
+        return showsFortniteInstall || hasAssetsDownload || hasUpdateAssistant
     }
 
     private var assetsSubtitle: String {
@@ -863,35 +867,6 @@ struct SidebarView: View {
         }
         let assetNames = Set(layer.assets.map(\.name))
         return !assetNames.isEmpty && assetNames.isSubset(of: fortDLManager.selectedAssets)
-    }
-
-    private func ipaProgressText(for active: DownloadItem) -> String {
-        if active.state == .finished {
-            return "Done"
-        }
-
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useMB, .useGB]
-        formatter.countStyle = .decimal
-
-        let downloaded = formatter.string(fromByteCount: active.totalBytesWritten)
-        let total = formatter.string(fromByteCount: active.totalBytesExpected)
-        return "\(downloaded) / \(total)"
-    }
-
-    private func ipaStateLabel(for active: DownloadItem) -> String {
-        switch active.state {
-        case .paused:
-            return "Paused"
-        case .finished:
-            return "Done"
-        case .failed:
-            return "Failed"
-        case .cancelled:
-            return "Cancelled"
-        default:
-            return String(format: "%.1f%%", active.progress * 100)
-        }
     }
 
     private var assetsProgressText: String {
@@ -932,11 +907,12 @@ struct SidebarView: View {
     private func downloadSummaryCard(
         title: String,
         subtitle: String,
-        progress: Double,
+        progress: Double?,
         progressLabel: String,
         stateLabel: String,
         showClear: Bool,
         showCancel: Bool,
+        subtitleLineLimit: Int = 1,
         onOpen: @escaping () -> Void,
         onClear: @escaping () -> Void,
         onCancel: @escaping () -> Void
@@ -954,7 +930,7 @@ struct SidebarView: View {
             Text(subtitle)
                 .font(.system(size: 11))
                 .foregroundColor(.secondary)
-                .lineLimit(1)
+                .lineLimit(subtitleLineLimit)
 
             ProgressView(value: progress)
                 .progressViewStyle(.linear)
@@ -1005,6 +981,7 @@ struct SidebarButton: View {
     let label: String
     let systemImage: String
     let isSelected: Bool
+    var disclosureExpanded: Bool? = nil
     let action: () -> Void
 
     @State private var isHovered = false
@@ -1017,6 +994,12 @@ struct SidebarButton: View {
                 Text(label)
                     .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
                 Spacer()
+                if let disclosureExpanded {
+                    Image(systemName: disclosureExpanded ? "chevron.down" : "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 10)
@@ -1044,7 +1027,7 @@ struct SidebarButton: View {
 // MARK: - Sidebar Section Enum
 enum SidebarSection: String, CaseIterable, Identifiable {
     case home
-    case downloads
+    case legacyHome
     case patch
     case gameAssets
     case dataManagement
@@ -1054,12 +1037,32 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    var isAdvanced: Bool {
+        switch self {
+        case .home, .legacyHome, .dataManagement, .settings: false
+        default: true
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .home: "house.fill"
+        case .legacyHome: "person.2.fill"
+        case .patch: "wrench.and.screwdriver.fill"
+        case .gameAssets: "shippingbox.fill"
+        case .dataManagement: "externaldrive.fill"
+        case .updateAssistant: "arrow.triangle.2.circlepath"
+        case .faq: "questionmark.circle.fill"
+        case .settings: "gearshape.fill"
+        }
+    }
+
     var title: String {
         switch self {
         case .home:
-            return "Home"
-        case .downloads:
-            return "IPA Downloads"
+            return "Dashboard"
+        case .legacyHome:
+            return "Credits"
         case .patch:
             return "Patch"
         case .gameAssets:
@@ -1074,13 +1077,6 @@ enum SidebarSection: String, CaseIterable, Identifiable {
             return "Settings"
         }
     }
-}
-
-private enum StartupSheet: String, Identifiable {
-    case prerelease
-    case unsupportedMacOS
-
-    var id: String { rawValue }
 }
 
 private struct UpdatePromptSheet: View {
@@ -1120,34 +1116,5 @@ private struct UpdatePromptSheet: View {
         }
         .padding(24)
         .frame(width: 420)
-    }
-}
-
-private struct StartupNoticeSheet: View {
-    let title: String
-    let message: String
-    let primaryTitle: String
-    let onDismiss: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title)
-                .font(.title2)
-                .bold()
-
-            Text(message)
-                .font(.system(size: 13))
-                .foregroundColor(.secondary)
-
-            HStack {
-                Spacer()
-                Button(primaryTitle) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(24)
-        .frame(width: 430)
     }
 }

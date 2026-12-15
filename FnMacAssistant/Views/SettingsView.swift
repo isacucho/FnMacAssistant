@@ -8,16 +8,16 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @ObservedObject var downloadManager = DownloadManager.shared
     @StateObject private var containerLocator = FortniteContainerLocator.shared
     @State private var showResetConfirm = false
-    @State private var showFullDiskAlert = false
+    @State private var showContainerAccessAlert = false
     @State private var showExtraContainersSheet = false
     @State private var autoSelectedContainer: FortniteContainerLocator.ContainerCandidate?
     @State private var extraContainers: [FortniteContainerLocator.ContainerCandidate] = []
     @State private var selectedExtraContainerPaths: Set<String> = []
     @State private var deleteExtrasErrorMessage: String?
     @State private var didAttemptInitialContainerDetection = false
+    @AppStorage("showAdvancedTools") private var showAdvancedTools = false
     @AppStorage("notificationsEnabled") private var notificationsEnabled = true
     @AppStorage("fortdlUseDownloadOnly") private var fortdlUseDownloadOnly = true
     @AppStorage("fortdlGameDataDownloadPath") private var fortdlGameDataDownloadPath = ""
@@ -36,47 +36,11 @@ struct SettingsView: View {
                     .foregroundColor(.secondary)
 
                 VStack(alignment: .leading, spacing: 16) {
-                    // MARK: - Download Settings
-                        glassSection {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("Download Location")
-                                    .font(.headline)
-
-                                if let folder = downloadManager.defaultDownloadFolder {
-                                    Text(
-                                        "Current folder: " +
-                                        folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
-                                    )
-                                    .font(.system(size: 13))
-                                    .foregroundColor(.secondary)
-                                    .textSelection(.enabled)
-                                } else {
-                                    Text("No folder selected — using ~/Downloads")
-                                        .font(.system(size: 13))
-                                        .foregroundColor(.secondary)
-                                }
-
-                                HStack(spacing: 12) {
-                                    Button("Change Folder…") {
-                                        let panel = NSOpenPanel()
-                                        panel.title = "Select Download Location"
-                                        panel.message = "Choose where you want to save downloaded files."
-                                        panel.canChooseDirectories = true
-                                        panel.canChooseFiles = false
-                                        panel.allowsMultipleSelection = false
-                                        panel.prompt = "Select"
-
-                                        if panel.runModal() == .OK, let url = panel.url {
-                                            downloadManager.setDownloadFolder(url)
-                                        }
-                                    }
-
-                                    Button("Reset to Default") {
-                                        downloadManager.resetDownloadFolder()
-                                    }
-                                }
-                            }
-                        }
+                    glassSection { V3PreferencesView(category: .setup) }
+                    glassSection { V3PreferencesView(category: .ipaTool) }
+                    glassSection { V3PreferencesView(category: .unfairPlay) }
+                    glassSection { V3PreferencesView(category: .sidelight) }
+                    glassSection { V3PreferencesView(category: .tweaks) }
 
                         glassSection {
                             VStack(alignment: .leading, spacing: 12) {
@@ -193,7 +157,7 @@ struct SettingsView: View {
                                     let outcome = containerLocator.detectContainerOutcome()
 
                                     if outcome.accessDenied {
-                                        showFullDiskAlert = true
+                                        showContainerAccessAlert = true
                                     } else if let result = containerLocator.locateContainerWithDetails() {
                                         containerLocator.cachedPath = result.selected.path
                                         autoSelectedContainer = result.selected
@@ -269,13 +233,15 @@ You can disable them at any time.
                         Text("App Settings")
                             .font(.headline)
 
+                            Toggle("Show advanced tools", isOn: $showAdvancedTools)
+
                             HStack(spacing: 10) {
                                 Text("Open on startup")
                                     .font(.system(size: 13))
                                     .foregroundColor(.secondary)
 
                                 Picker("Open on startup", selection: startupSidebarSectionBinding) {
-                                    ForEach(SidebarSection.allCases) { section in
+                                    ForEach(SidebarSection.allCases.filter { showAdvancedTools || !$0.isAdvanced }) { section in
                                         Text(section.title).tag(section.rawValue)
                                     }
                                 }
@@ -373,12 +339,10 @@ You can disable them at any time.
         } message: {
             Text("This will reset download location, container path, manual manifest settings, and warning preferences.")
         }
-        .alert("Full Disk Access Needed", isPresented: $showFullDiskAlert) {
-            Button("Open Privacy & Security") {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy") {
-                    NSWorkspace.shared.open(url)
-                } else if let fallback = URL(string: "x-apple.systempreferences:com.apple.preference.security") {
-                    NSWorkspace.shared.open(fallback)
+        .alert("Select a Fortnite Container", isPresented: $showContainerAccessAlert) {
+            Button("Select Fortnite Container…") {
+                if let url = containerLocator.chooseFortniteContainer() {
+                    containerLocator.manuallySetContainer(path: url.path)
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -502,7 +466,6 @@ You can disable them at any time.
     }
 
     private func resetAllSettings() {
-        downloadManager.resetDownloadFolder()
         containerLocator.resetContainer()
 
         let fortDL = FortDLManager.shared
@@ -511,7 +474,6 @@ You can disable them at any time.
         fortDL.setManualManifestEnabled(false)
 
         let defaults = UserDefaults.standard
-        defaults.removeObject(forKey: "defaultDownloadFolderPath")
         defaults.removeObject(forKey: "FortniteContainerPath")
         defaults.removeObject(forKey: "fortdlManualManifestID")
         defaults.removeObject(forKey: "fortdlUseDownloadOnly")

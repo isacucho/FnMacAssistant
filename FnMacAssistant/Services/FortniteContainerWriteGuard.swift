@@ -9,24 +9,24 @@ import Foundation
 import AppKit
 
 enum FortniteContainerWriteGuard {
-    static func confirmCanModifyContainer() -> Bool {
+    static func confirmCanModifyContainer(message: String? = nil) -> Bool {
         if Thread.isMainThread {
-            return confirmCanModifyContainerOnMainThread()
+            return confirmCanModifyContainerOnMainThread(message: message)
         }
 
         var allowed = false
         DispatchQueue.main.sync {
-            allowed = confirmCanModifyContainerOnMainThread()
+            allowed = confirmCanModifyContainerOnMainThread(message: message)
         }
         return allowed
     }
 
-    private static func confirmCanModifyContainerOnMainThread() -> Bool {
+    private static func confirmCanModifyContainerOnMainThread(message: String?) -> Bool {
         guard isFortniteRunning() else { return true }
 
         let alert = NSAlert()
         alert.messageText = "Fortnite Is Running"
-        alert.informativeText = """
+        alert.informativeText = message ?? """
         FnMacAssistant needs to modify files inside Fortnite's container.
         Close Fortnite before continuing.
         """

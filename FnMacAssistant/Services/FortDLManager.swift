@@ -136,10 +136,9 @@ final class FortDLManager: ObservableObject {
     // MARK: - Manifest
 
     func loadManifest() {
-        let cloudJSON =
-        "/Applications/Fortnite.app/Wrapper/FortniteClient-IOS-Shipping.app/Cloud/cloudcontent.json"
+        let cloudJSON = V3Sideloading.installedGameResources.appendingPathComponent("Cloud/cloudcontent.json")
 
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: cloudJSON)),
+        guard let data = try? Data(contentsOf: cloudJSON),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else {
             log("❌ Failed to read cloudcontent.json")
@@ -198,7 +197,7 @@ final class FortDLManager: ObservableObject {
             }
         }
 
-        try? process.run()
+        try? process.runLogged("fort-dl", "List assets")
     }
 
     // MARK: - Download
@@ -359,7 +358,7 @@ final class FortDLManager: ObservableObject {
             }
         }
 
-        try? process.run()
+        try? process.runLogged("fort-dl", "Download assets")
     }
 
     private func formattedCommand(executable: String, arguments: [String]) -> String {
@@ -386,6 +385,7 @@ final class FortDLManager: ObservableObject {
         detectKnownErrors(in: str)
 
         if str.contains("Populating ChunkDownload cache") {
+            ToolConsole.log("fort-dl", "Installing downloaded assets")
             isDownloading = false
             isInstalling = true
         }

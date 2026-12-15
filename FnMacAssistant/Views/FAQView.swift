@@ -31,7 +31,7 @@ You can also install the data using the "Game Assets" tab.
 Follow these steps to update Fortnite:
 
 1. Download the updated IPA.
-2. Install it through PlumeImpactor or Sideloadly using the same Apple ID you used previously.
+2. Install it through Sidelight or Sideloadly using the same Apple ID you used previously.
 3. On FnMacAssistant, go to the 'Patch' tab and click on 'Apply Patch'.
 4. If prompted, go to 'System Settings > Privacy & Security', scroll down and click on 'Open Anyway'
 5. Download game files through the Update Assistant or the Game Assets tab.
@@ -43,7 +43,7 @@ Follow these steps to update Fortnite:
 This error might appear 7 days after you first installed. This happens because sideloaded apps expire every 7 days. To fix this: 
 
 1. Delete Fortnite.app from Applications.
-2. Reinstall the IPA using Sideloadly or PlumeImpactor.
+2. Reinstall the IPA using Sideloadly or Sidelight.
 3. Patch using FnMacAssistant.
 4. Open Fortnite.
 """
@@ -51,11 +51,7 @@ This error might appear 7 days after you first installed. This happens because s
         FAQItem(
             question: "FnMacAssistant cannot find Fortnite's container",
             answer: """
-Grant Full Disk Access to FnMacAssistant:
-
-1. System Settings > Privacy & Security > Full Disk Access.
-2. Add FnMacAssistant and enable it.
-3. Restart FnMacAssistant and patch again.
+Launch Fortnite once, then quit it. In setup, click Check Again. If the container is still missing, click Select Fortnite Container and choose the individual Fortnite folder inside ~/Library/Containers. Its name may be a UUID.
 """
         ),
         FAQItem(
@@ -65,9 +61,9 @@ This usually means your macOS version isn't supported. Update macOS and try agai
 """
         ),
         FAQItem(
-            question: "What's the difference between the IPAs?",
+            question: "Where do I get a Fortnite IPA?",
             answer: """
-You can see what each IPA contains when selecting it in the 'IPA Downloads' tab.
+Use the Dashboard to install the App Store version with IPATool, or choose Import IPA to use a local file. Select compatible tweaks in the Dashboard before installing.
 """
         )
     ]
