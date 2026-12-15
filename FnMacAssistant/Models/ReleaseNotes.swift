@@ -92,6 +92,7 @@ enum ReleaseNotes {
                 .init(tag: .new, text: "Dashboard with the guided setup for IPATool, UnfairPlay, Direct Install and Sidelight. It replaces the separate Install section."),
                 .init(tag: .new, text: "A release notes window opens at launch when a new version is available or when this version's notes have not been shown yet."),
                 .init(tag: .update, text: "The app opens on the Dashboard. The Home and Versions tabs have been removed; Dashboard and Data are the main sections."),
+                .init(tag: .bugFix, text: "Setup is only marked complete when UnfairPlay is enrolled for App Store downloads and, for sideloading, Sidelight is signed in. The setup sheet reopens at the missing step at launch."),
                 .init(tag: .new, text: "Credits and community links (Discord, GitHub, guide and the creator code) are in a Credits popover at the bottom of the window."),
                 .init(tag: .update, text: "The Dashboard IPA choice is a single menu: latest App Store version, a saved IPA or an IPA file. Install IPA from File… (Command-O) and dropping an IPA on the window use it."),
                 .init(tag: .update, text: "The FAQ is searchable and covers the most common install, launch, controls and storage questions."),

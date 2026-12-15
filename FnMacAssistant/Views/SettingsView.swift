@@ -29,7 +29,7 @@ struct SettingsView: View {
 
                 headerSection
 
-                Text("Manage downloads, container location, and notifications.")
+                Text("Manage Fortnite setup, tools, storage locations, notifications, and updates.")
                     .font(.system(size: 14))
                     .foregroundColor(.secondary)
 
@@ -161,7 +161,7 @@ struct SettingsView: View {
                             .font(.headline)
 
                             Text("""
-FnMacAssistant uses notifications to let you know when game assets finish installing.
+FnMacAssistant notifies you when a Dashboard install, sideload, or download finishes or fails, and when a new Fortnite version is listed in the App Store.
 You can disable them at any time.
 """)
                             .font(.system(size: 13))
@@ -190,7 +190,7 @@ You can disable them at any time.
                                     .foregroundColor(.secondary)
 
                                 Picker("Open on startup", selection: startupSidebarSectionBinding) {
-                                    ForEach(SidebarSection.allCases.filter { (showAdvancedTools || !$0.isAdvanced) && $0.isStartupSelectable }) { section in
+                                    ForEach(SidebarSection.tabs) { section in
                                         Text(section.title).tag(section.rawValue)
                                     }
                                 }

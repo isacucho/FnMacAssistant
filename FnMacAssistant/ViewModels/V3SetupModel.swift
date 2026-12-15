@@ -32,11 +32,38 @@ enum V3InstallMethod: String, CaseIterable, Identifiable {
 final class V3SetupModel: ObservableObject {
     static let shared = V3SetupModel()
 
+    var needsEnrollment: Bool {
+        guard let method else { return false }
+        if method == .exportIPA { return true }
+        return !email.isEmpty
+    }
+
+    var hasVerifiedEnrollment: Bool {
+        unfairPlay != nil && verifiedEnrollment
+    }
+
+    var needsSidelightSession: Bool {
+        method == .sideloading && !sidelightSignedIn
+    }
+
     var completed: Bool {
         guard let method else { return false }
-        // An imported IPA does not require IPATool sign-in or export enrollment.
-        if method == .sideloading || method == .directInstall { return true }
-        return !email.isEmpty && unfairPlay != nil && verifiedEnrollment
+        if method == .exportIPA && email.isEmpty { return false }
+        if needsEnrollment && !hasVerifiedEnrollment { return false }
+        return !needsSidelightSession
+    }
+
+    var setupStatusSummary: String {
+        guard method != nil else { return "Setup incomplete: choose an installation method" }
+        if method == .exportIPA && email.isEmpty { return "Setup incomplete: Apple Account needed" }
+        if needsEnrollment && !hasVerifiedEnrollment { return "Setup incomplete: UnfairPlay enrollment needed" }
+        if needsSidelightSession { return "Setup incomplete: Sidelight sign-in needed" }
+        return "Setup complete"
+    }
+
+    func refreshSetupStatus() async {
+        await refreshEnrollment()
+        if method == .sideloading { await checkSidelightSession() }
     }
     @Published private(set) var verifiedEnrollment = UserDefaults.standard.url(forKey: "v3VerifiedUnfairPlayURL") != nil
     @Published var installationTask: Task<Void, Never>?
@@ -474,8 +501,7 @@ final class V3SetupModel: ObservableObject {
     }
 
     nonisolated private static var enrollmentDirectory: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appending(path: "Library/Application Support/unfairplay/models", directoryHint: .isDirectory)
+        V3UnfairPlayReadiness.modelDirectory
     }
 
     nonisolated private static func enrollmentFiles(in directory: URL) throws -> [URL] {

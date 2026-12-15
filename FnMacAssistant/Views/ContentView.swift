@@ -149,7 +149,10 @@ struct ContentView: View {
         .sheet(isPresented: $showingV3Setup, onDismiss: {
             v3SetupStep = nil
             v3SetupMethod = nil
-            queueNextStartupSheet()
+            Task {
+                await V3SetupModel.shared.refreshSetupStatus()
+                queueNextStartupSheet()
+            }
         }) {
             V3SetupView(model: V3SetupModel.shared, initialStep: v3SetupStep, initialMethod: v3SetupMethod)
         }
@@ -295,7 +298,7 @@ struct ContentView: View {
                 selection = resolvedStartupSection
             }
 
-            showingV3Setup = showUnfinishedSetup && !V3SetupModel.shared.completed
+            await presentUnfinishedSetupIfNeeded()
             await ipaFetcher.fetchAvailableIPAs()
             queueNextStartupSheet()
             await releaseChecker.checkAtLaunch()
@@ -326,6 +329,26 @@ struct ContentView: View {
         .onChange(of: showStartupAmbiguousContainerSheet) { _, isShown in
             if !isShown { queueNextStartupSheet() }
         }
+    }
+
+    private func presentUnfinishedSetupIfNeeded() async {
+        let setup = V3SetupModel.shared
+        await setup.refreshSetupStatus()
+        guard showUnfinishedSetup, !setup.completed else { return }
+        if setup.method == nil {
+            v3SetupStep = nil
+            v3SetupMethod = nil
+        } else if setup.method == .exportIPA && setup.email.isEmpty {
+            v3SetupStep = .appleAccount
+            v3SetupMethod = setup.method
+        } else if setup.needsEnrollment && !setup.hasVerifiedEnrollment {
+            v3SetupStep = .compatibility
+            v3SetupMethod = setup.method
+        } else {
+            v3SetupStep = .method
+            v3SetupMethod = setup.method
+        }
+        showingV3Setup = true
     }
 
     private func goBack() {
@@ -776,12 +799,8 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var isAdvanced: Bool {
-        self == .patch
-    }
-
     var isStartupSelectable: Bool {
-        self != .releases && self != .settings
+        Self.tabs.contains(self)
     }
 
     static func startupSection(from raw: String) -> SidebarSection {

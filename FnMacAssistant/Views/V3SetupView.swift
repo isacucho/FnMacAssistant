@@ -25,6 +25,9 @@ struct V3PreferencesView: View {
                 Text("Fortnite Setup").font(.headline)
                 Toggle("Show unfinished setup at launch", isOn: $showUnfinishedSetup)
                 LabeledContent("Installation method", value: model.method?.title ?? "Choose in Setup")
+                Label(model.setupStatusSummary, systemImage: model.completed ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(model.completed ? Color.green : Color.orange)
                 HStack {
                     Button("Open Setup…") { openSetup(nil) }
                     Button("Change Installation Method…") { openSetup(.method) }
@@ -78,12 +81,15 @@ struct V3PreferencesView: View {
         .disabled(model.busy || model.installationTask != nil)
         .task {
             if category == .unfairPlay { await model.refreshEnrollment() }
+            if category == .setup { await model.refreshSetupStatus() }
             if category == .ipaTool, model.ipaTool == nil { await model.checkTool() }
         }
         .task(id: settingsTool.flatMap(model.toolURL)) {
             if let tool = settingsTool { await model.checkDownloadOwnership(tool) }
         }
-        .sheet(isPresented: $showingSetup) {
+        .sheet(isPresented: $showingSetup, onDismiss: {
+            if category == .setup { Task { await model.refreshSetupStatus() } }
+        }) {
             if category == .ipaTool {
                 IPAToolSheet(model: model)
             } else {
@@ -108,7 +114,7 @@ struct V3PreferencesView: View {
                 Task { await model.resetEnrollment() }
             }
         } message: {
-            Text("This deletes the saved enrollment models in UnfairPlay’s default models folder. The selected executable stays configured.")
+            Text("This deletes the saved enrollment models in UnfairPlay’s models folder. The selected executable stays configured.")
         }
         .confirmationDialog("Delete UnfairPlay executable?", isPresented: $confirmingExecutableRemoval,
                             titleVisibility: .visible) {
