@@ -31,6 +31,8 @@ struct FnMacAssistantApp: App {
         }
         .defaultSize(width: 780, height: 540)
         .windowResizability(.contentMinSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
 
         .commands {
             CommandGroup(after: .toolbar) {

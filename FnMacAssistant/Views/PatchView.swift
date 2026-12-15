@@ -63,7 +63,7 @@ FnMacAssistant will open Fortnite, wait a few seconds, then apply the patch.
             .fixedSize(horizontal: false, vertical: true)
 
             if installer.installKind.isInstaller {
-                Label("Fortnite.app was installed by the Install section. It already includes the compatibility changes and does not use the sideload patch. Use Repair in the Install section instead.", systemImage: "info.circle.fill")
+                Label("Fortnite.app was installed by the installer. It already includes the compatibility changes and does not use the sideload patch. Reinstall it from the Dashboard instead.", systemImage: "info.circle.fill")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(.orange)
                     .fixedSize(horizontal: false, vertical: true)

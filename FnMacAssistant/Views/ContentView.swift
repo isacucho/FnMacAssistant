@@ -10,8 +10,6 @@ import SwiftUI
 struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var selection: SidebarSection = .home
-    @AppStorage("lastRunVersion") private var lastRunVersion = ""
-    @AppStorage("releasesTabVisible") private var releasesTabVisible = false
     @AppStorage("startupSidebarSection") private var startupSidebarSectionRaw = SidebarSection.home.rawValue
     @State private var backStack: [SidebarSection] = []
     @State private var forwardStack: [SidebarSection] = []
@@ -19,6 +17,12 @@ struct ContentView: View {
     @State private var isFullScreen = false
     @AppStorage("v3ShowUnfinishedSetup") private var showUnfinishedSetup = true
     @State private var showingV3Setup = false
+    @State private var v3SetupStep: V3SetupView.Step?
+    @State private var v3SetupMethod: V3InstallMethod?
+    @State private var didHandlePrereleaseSheet = false
+    @State private var didHandleReleaseNotesSheet = false
+    @ObservedObject private var releaseChecker = AppReleaseChecker.shared
+    @ObservedObject private var fallGuys = FallGuysInstaller.shared
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
     @ObservedObject private var dataManager = DataManagementManager.shared
     @ObservedObject private var patchManager = PatchManager.shared
@@ -68,7 +72,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 TopBar(
                     selection: $selection,
-                    showsReleases: releasesTabVisible,
+                    showsReleases: selection == .releases,
                     leadingInset: isFullScreen ? 12 : 80,
                     canGoBack: !backStack.isEmpty,
                     canGoForward: !forwardStack.isEmpty,
@@ -84,8 +88,6 @@ struct ContentView: View {
                         LibraryView(selection: $selection)
                     case .downloads:
                         DownloadsView(downloadManager: DownloadManager.shared)
-                    case .install:
-                        InstallerView(selection: $selection)
                     case .dashboard:
                         V3DashboardView()
                     case .patch:
@@ -106,20 +108,6 @@ struct ContentView: View {
             }
             .ignoresSafeArea(.container, edges: .top)
         }
-        .onAppear {
-            let current = SparkleUpdaterService.shared.currentVersionWithBuild
-            if lastRunVersion != current {
-                if !lastRunVersion.isEmpty {
-                    releasesTabVisible = true
-                }
-                lastRunVersion = current
-            }
-        }
-        .onChange(of: selection) { old, new in
-            if old == .releases && new != .releases {
-                releasesTabVisible = false
-            }
-        }
         .onChange(of: selection) { oldValue, _ in
             if isTraversingHistory {
                 isTraversingHistory = false
@@ -135,8 +123,12 @@ struct ContentView: View {
             colorScheme == .dark ? .ultraThickMaterial : .regularMaterial,
             for: .window
         )
-        .sheet(isPresented: $showingV3Setup) {
-            V3SetupView(model: V3SetupModel.shared)
+        .sheet(isPresented: $showingV3Setup, onDismiss: {
+            v3SetupStep = nil
+            v3SetupMethod = nil
+            queueNextStartupSheet()
+        }) {
+            V3SetupView(model: V3SetupModel.shared, initialStep: v3SetupStep, initialMethod: v3SetupMethod)
         }
         .sheet(item: $startupSheet) { sheet in
             switch sheet {
@@ -161,6 +153,22 @@ struct ContentView: View {
                         startupSheet = nil
                     }
                 )
+            case .releaseNotes:
+                if let prompt = releaseChecker.pendingPrompt {
+                    ReleaseNotesPromptSheet(
+                        prompt: prompt,
+                        suppressValue: releaseNotesSuppressBinding(for: prompt),
+                        openReleases: {
+                            startupSheet = nil
+                            selection = .releases
+                        },
+                        installUpdate: {
+                            startupSheet = nil
+                            sparkleUpdater.checkForUpdates()
+                        },
+                        onDismiss: { startupSheet = nil }
+                    )
+                }
             }
         }
         .alert("External Drive Not Connected", isPresented: $showExternalDriveWarning) {
@@ -256,21 +264,23 @@ struct ContentView: View {
         }
         .task {
             let startupSection = SidebarSection(rawValue: startupSidebarSectionRaw) ?? .home
-            if startupSection.rawValue != startupSidebarSectionRaw {
-                startupSidebarSectionRaw = SidebarSection.home.rawValue
+            if startupSection.rawValue != startupSidebarSectionRaw || !startupSection.isStartupSelectable {
+                startupSidebarSectionRaw = startupSidebarSectionRaw == "install"
+                    ? SidebarSection.dashboard.rawValue
+                    : SidebarSection.home.rawValue
             }
-            if startupSection != selection {
+            let resolvedStartupSection = SidebarSection(rawValue: startupSidebarSectionRaw) ?? .home
+            if resolvedStartupSection != selection {
                 isTraversingHistory = true
-                selection = startupSection
+                selection = resolvedStartupSection
             }
 
             InstallerService.shared.loadCatalog()
             showingV3Setup = showUnfinishedSetup && !V3SetupModel.shared.completed
             await ipaFetcher.fetchAvailableIPAs()
-            if !showingV3Setup && sparkleUpdater.isPrereleaseBuild && !isPrereleaseSuppressedForCurrent {
-                startupSheet = .prerelease
-            }
-            queueUnsupportedMacOSSheetIfNeeded()
+            queueNextStartupSheet()
+            await releaseChecker.checkAtLaunch()
+            queueNextStartupSheet()
 
             await performStartupContainerDetectionIfNeeded()
             performStartupDataPathCheck()
@@ -288,8 +298,22 @@ struct ContentView: View {
         }
         .onChange(of: startupSheet) { _, newValue in
             if newValue == nil {
-                queueUnsupportedMacOSSheetIfNeeded()
+                queueNextStartupSheet()
             }
+        }
+        .onChange(of: showStartupDuplicateContainersSheet) { _, isShown in
+            if !isShown { queueNextStartupSheet() }
+        }
+        .onChange(of: showStartupAmbiguousContainerSheet) { _, isShown in
+            if !isShown { queueNextStartupSheet() }
+        }
+        .onChange(of: fallGuys.setupRequest) { _, request in
+            guard request != nil else { return }
+            fallGuys.setupRequest = nil
+            guard !showingV3Setup, startupSheet == nil else { return }
+            v3SetupStep = .method
+            v3SetupMethod = .sideloading
+            showingV3Setup = true
         }
     }
 
@@ -328,15 +352,35 @@ struct ContentView: View {
         )
     }
 
-    private func queueUnsupportedMacOSSheetIfNeeded() {
-        guard ipaFetcher.macOSSupportStatus != nil else {
+    private func queueNextStartupSheet() {
+        guard startupSheet == nil, !showingV3Setup,
+              !showStartupDuplicateContainersSheet, !showStartupAmbiguousContainerSheet else { return }
+
+        if !didHandlePrereleaseSheet {
+            didHandlePrereleaseSheet = true
+            if sparkleUpdater.isPrereleaseBuild && !isPrereleaseSuppressedForCurrent {
+                startupSheet = .prerelease
+                return
+            }
+        }
+
+        if ipaFetcher.macOSSupportStatus != nil && !didPresentUnsupportedMacOSSheet {
+            startupSheet = .unsupportedMacOS
             return
         }
-        guard !didPresentUnsupportedMacOSSheet else { return }
 
-        if startupSheet == nil {
-            startupSheet = .unsupportedMacOS
+        if !didHandleReleaseNotesSheet, releaseChecker.pendingPrompt != nil {
+            didHandleReleaseNotesSheet = true
+            releaseChecker.markPresented()
+            startupSheet = .releaseNotes
         }
+    }
+
+    private func releaseNotesSuppressBinding(for prompt: AppReleaseChecker.Prompt) -> Binding<Bool> {
+        Binding(
+            get: { releaseChecker.isSuppressed(prompt) },
+            set: { releaseChecker.setSuppressed($0, for: prompt) }
+        )
     }
 
     private func openDiscord() {
@@ -712,7 +756,6 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case home
     case library
     case downloads
-    case install
     case dashboard
     case patch
     case dataManagement
@@ -720,12 +763,16 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case faq
     case settings
 
-    static let tabs: [SidebarSection] = [.home, .library, .install, .dashboard, .dataManagement]
+    static let tabs: [SidebarSection] = [.home, .library, .dashboard, .dataManagement]
 
     var id: String { rawValue }
 
     var isAdvanced: Bool {
         self == .patch
+    }
+
+    var isStartupSelectable: Bool {
+        self != .releases
     }
 
     var title: String {
@@ -736,8 +783,6 @@ enum SidebarSection: String, CaseIterable, Identifiable {
             return "Library"
         case .downloads:
             return "IPA Downloads"
-        case .install:
-            return "Install"
         case .dashboard:
             return "Dashboard"
         case .patch:
@@ -772,8 +817,6 @@ enum SidebarSection: String, CaseIterable, Identifiable {
             return "list.bullet.rectangle.portrait.fill"
         case .downloads:
             return "arrow.down.circle.fill"
-        case .install:
-            return "shippingbox.fill"
         case .dashboard:
             return "square.stack.3d.up.fill"
         case .patch:
@@ -791,6 +834,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 private enum StartupSheet: String, Identifiable {
     case prerelease
     case unsupportedMacOS
+    case releaseNotes
 
     var id: String { rawValue }
 }
@@ -861,5 +905,58 @@ private struct StartupNoticeSheet: View {
         }
         .padding(24)
         .frame(width: 430)
+    }
+}
+
+private struct ReleaseNotesPromptSheet: View {
+    let prompt: AppReleaseChecker.Prompt
+    @Binding var suppressValue: Bool
+    let openReleases: () -> Void
+    let installUpdate: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(prompt.title)
+                .font(.title2)
+                .bold()
+
+            Text(prompt.message)
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(prompt.entries.enumerated()), id: \.offset) { _, entry in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            ReleaseTagPill(title: entry.tag.rawValue, color: entry.tag.color)
+                                .frame(width: 76, alignment: .leading)
+                            Text(entry.text)
+                                .font(.system(size: 13))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .frame(maxHeight: 280)
+
+            Toggle("Do not show again for this version", isOn: $suppressValue)
+                .toggleStyle(.checkbox)
+
+            HStack {
+                Button("Open Releases", action: openReleases)
+                Spacer()
+                if prompt.isUpdate {
+                    Button("Update Now", action: installUpdate)
+                }
+                Button("Close", action: onDismiss)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(width: 520)
     }
 }

@@ -4,6 +4,7 @@ import AppKit
 struct BrandButton: View {
     @Binding var selection: SidebarSection
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
+    @AppStorage("showAdvancedTools") private var showAdvancedTools = false
     @State private var isHovered = false
 
     private let discordURL = URL(string: "https://discord.gg/nfEBGJBfHD")
@@ -54,8 +55,24 @@ struct BrandButton: View {
             ) {
                 selection = .settings
             },
-            .separator("brand-2")
+            StyledMenuItem(
+                title: SidebarSection.downloads.title,
+                systemImage: SidebarSection.downloads.systemImage,
+                isSelected: selection == .downloads
+            ) {
+                selection = .downloads
+            }
         ]
+        if showAdvancedTools {
+            result.append(StyledMenuItem(
+                title: SidebarSection.patch.title,
+                systemImage: SidebarSection.patch.systemImage,
+                isSelected: selection == .patch
+            ) {
+                selection = .patch
+            })
+        }
+        result.append(.separator("brand-2"))
         if let discordURL {
             result.append(StyledMenuItem(title: "Discord", systemImage: "bubble.left.and.bubble.right") {
                 NSWorkspace.shared.open(discordURL)
@@ -265,6 +282,7 @@ struct TopTabBar: View {
     @ObservedObject private var installer = InstallerService.shared
     @ObservedObject private var downloadManager = DownloadManager.shared
     @ObservedObject private var setup = V3SetupModel.shared
+    @ObservedObject private var fallGuys = FallGuysInstaller.shared
 
     var body: some View {
         HStack(spacing: 2) {
@@ -284,8 +302,8 @@ struct TopTabBar: View {
 
     private func activity(for section: SidebarSection) -> Bool {
         switch section {
-        case .install:
-            return installer.job != nil || downloadManager.isDownloading
+        case .library:
+            return installer.job != nil || downloadManager.isDownloading || fallGuys.isBusy
         case .dashboard:
             return setup.installationTask != nil
         default:

@@ -30,7 +30,7 @@ enum FeedbackLink {
         - Chip: Apple Silicon
 
         ## Logs (optional)
-        Paste the Console Output from the Patch or Install section.
+        Paste the Console Output from the Patch section or the Console window.
         """
     }
 }

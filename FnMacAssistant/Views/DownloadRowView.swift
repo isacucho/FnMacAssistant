@@ -50,7 +50,7 @@ struct DownloadRowView: View {
 
                 case .failed:
                     Button {
-                        manager.startDownload(from: item.url)
+                        manager.retry(item)
                     } label: {
                         Label("Retry", systemImage: "arrow.clockwise")
                     }
@@ -72,7 +72,7 @@ struct DownloadRowView: View {
 
                 if item.state == .downloading || item.state == .paused {
                     Button(role: .destructive) {
-                        manager.cancelCurrentDownload()
+                        manager.cancelAndClear(item)
                     } label: {
                         Image(systemName: "xmark.circle")
                     }

@@ -16,9 +16,9 @@ struct FAQView: View {
             answer: """
 Fortnite downloads its game data in game the first time it opens.
 
-1. Make sure Fortnite is installed from the Install section or patched in the Patch section.
+1. Make sure Fortnite is installed from the Dashboard or patched in the Patch section.
 2. Open Fortnite and let it finish downloading its content. Keep the window open until the download completes.
-3. If the error persists, use "Repair installed Fortnite" in the Install section (installer copies) or apply the patch again (sideloaded copies).
+3. If the error persists, reinstall Fortnite from the Dashboard or apply the patch again (sideloaded copies).
 """
         ),
         FAQItem(
@@ -26,9 +26,9 @@ Fortnite downloads its game data in game the first time it opens.
             answer: """
 Follow these steps to update Fortnite:
 
-Installer copies (Install section):
-1. Download the updated IPA from the Install section.
-2. Click 'Install IPA'. The existing Fortnite.app is replaced and game data is kept.
+Dashboard installs:
+1. Open the Dashboard and check the App Store version, or choose Import IPA to use a local file.
+2. Click 'Install'. The existing Fortnite.app is replaced and game data is kept.
 
 Sideloaded copies (Patch section):
 1. Download the updated IPA.
@@ -63,7 +63,7 @@ This usually means your macOS version isn't supported. Update macOS and try agai
         FAQItem(
             question: "Where do I get a Fortnite IPA?",
             answer: """
-You can see what each IPA contains when selecting it in the Install section. You can also open the V3 Dashboard to install the App Store version with IPATool, or choose Import IPA to use a local file, selecting compatible tweaks before installing.
+You can see what each IPA contains in IPA Downloads, available from the app menu in the top bar. You can also open the Dashboard to install the App Store version with IPATool, or choose Import IPA to use a local file, selecting compatible tweaks before installing.
 """
         )
     ]

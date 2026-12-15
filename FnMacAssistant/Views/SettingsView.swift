@@ -190,7 +190,7 @@ You can disable them at any time.
                                     .foregroundColor(.secondary)
 
                                 Picker("Open on startup", selection: startupSidebarSectionBinding) {
-                                    ForEach(SidebarSection.allCases.filter { showAdvancedTools || !$0.isAdvanced }) { section in
+                                    ForEach(SidebarSection.allCases.filter { (showAdvancedTools || !$0.isAdvanced) && $0.isStartupSelectable }) { section in
                                         Text(section.title).tag(section.rawValue)
                                     }
                                 }

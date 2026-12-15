@@ -217,6 +217,37 @@ final class DownloadManager: NSObject, ObservableObject {
         downloads.contains(where: { $0.state == .downloading })
     }
 
+    var isActive: Bool {
+        downloads.contains(where: { $0.state == .downloading || $0.state == .paused })
+    }
+
+    func item(for url: URL) -> DownloadItem? {
+        downloads.first(where: { $0.url == url })
+    }
+
+    func activeItem(for url: URL) -> DownloadItem? {
+        downloads.first(where: { $0.url == url && ($0.state == .downloading || $0.state == .paused) })
+    }
+
+    func cancelAndClear(_ item: DownloadItem) {
+        cancel(item)
+        clearDownloads()
+    }
+
+    func retry(_ item: DownloadItem) {
+        startDownload(from: item.url, fileName: item.suggestedFileName)
+    }
+
+    func downloadedFile(named fileName: String) -> URL? {
+        guard let folder = resolvedDownloadFolder() else { return nil }
+        let file = folder.appendingPathComponent(fileName)
+        if let active = downloads.first(where: { $0.localFileURL?.standardizedFileURL == file.standardizedFileURL }),
+           active.state != .finished {
+            return nil
+        }
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+
     private func restoreFolderFromBookmark() -> Bool {
         guard
             let bookmarkString = defaultDownloadFolderBookmark,

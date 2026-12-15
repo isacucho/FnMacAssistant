@@ -54,7 +54,7 @@ final class PatchManager: ObservableObject {
         log("Starting patch process...")
 
         if FortniteInstallKind.isInstallerApp(URL(fileURLWithPath: fortniteAppPath, isDirectory: true)) {
-            log("Fortnite.app was installed by the Install section and does not use the sideload patch. Use Repair in the Install section instead.")
+            log("Fortnite.app was installed by the installer and does not use the sideload patch. Reinstall it from the Dashboard instead.")
             finish(false)
             return
         }

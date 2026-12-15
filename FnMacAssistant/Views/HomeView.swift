@@ -15,6 +15,7 @@ struct HomeView: View {
     @ObservedObject private var downloadManager = DownloadManager.shared
     @ObservedObject private var patchManager = PatchManager.shared
     @ObservedObject private var banner = RemoteBanner.shared
+    @ObservedObject private var fallGuys = FallGuysInstaller.shared
     private let readmeURL = URL(string: "https://github.com/isacucho/FnMacAssistant#readme")
     private let creditColumns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
     private let credits: [(name: String, role: String)] = [
@@ -28,7 +29,7 @@ struct HomeView: View {
 
     private enum HeroAction {
         case download(IPAEntry)
-        case downloading
+        case downloading(DownloadItem)
         case install(URL)
         case working(String)
         case patch
@@ -66,8 +67,10 @@ struct HomeView: View {
         if let job = installer.job {
             return .working(job.message)
         }
-        if downloadManager.downloads.contains(where: { $0.state == .downloading || $0.state == .paused }) {
-            return .downloading
+        if let active = downloadManager.downloads.first(where: {
+            ($0.state == .downloading || $0.state == .paused) && $0.url != FallGuysInstall.downloadURL
+        }) {
+            return .downloading(active)
         }
         switch installer.installKind {
         case .installer:
@@ -93,6 +96,7 @@ struct HomeView: View {
     private var latestDownloadedIPA: URL? {
         if let item = downloadManager.downloads.first(where: { $0.state == .finished }),
            let file = item.localFileURL, file.pathExtension.lowercased() == "ipa",
+           !DownloadedIPA.isFallGuys(file),
            FileManager.default.fileExists(atPath: file.path) {
             return file
         }
@@ -188,11 +192,16 @@ struct HomeView: View {
     private var heroButton: some View {
         switch heroAction {
         case .download(let entry):
-            primaryButton("Download \(entry.gameVersion ?? "IPA")", systemImage: "arrow.down.circle.fill") {
+            primaryButton("Download \(entry.gameVersion ?? "IPA")", systemImage: "arrow.down.circle.fill",
+                          enabled: !downloadManager.isActive) {
                 downloadManager.startDownload(from: entry.downloadURL)
             }
-        case .downloading:
-            primaryButton("Downloading…", systemImage: "arrow.down.circle", enabled: false) {}
+        case .downloading(let item):
+            let percent = Int((item.progress * 100).rounded())
+            primaryButton(item.state == .paused ? "Resume · \(percent)%" : "Pause · \(percent)%",
+                          systemImage: item.state == .paused ? "play.fill" : "pause.fill") {
+                downloadManager.pauseOrResume(item)
+            }
         case .install(let file):
             primaryButton("Install", systemImage: "square.and.arrow.down.on.square.fill", enabled: installer.canInstall) {
                 installer.install(file: file)
@@ -236,7 +245,7 @@ struct HomeView: View {
                 .font(.title2.weight(.bold))
 
             if installedGames.isEmpty {
-                Text("No games installed yet. Install Fortnite from the Install section.")
+                Text("No games installed yet. Install Fortnite from the Dashboard.")
                     .font(.system(size: 12))
                     .foregroundColor(.secondary)
             } else {
@@ -377,5 +386,31 @@ final class RemoteBanner: ObservableObject {
         try? FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? imageData.write(to: cacheURL, options: .atomic)
         image = loaded
+    }
+}
+
+struct BundledImage: View {
+    let name: String
+    let ext: String
+
+    private static var cache: [String: NSImage] = [:]
+
+    private var image: NSImage? {
+        let key = name + "." + ext
+        if let cached = Self.cache[key] { return cached }
+        guard let url = Bundle.main.url(forResource: name, withExtension: ext),
+              let loaded = NSImage(contentsOf: url) else { return nil }
+        Self.cache[key] = loaded
+        return loaded
+    }
+
+    var body: some View {
+        if let image {
+            Image(nsImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+        } else {
+            LinearGradient(colors: [.blue.opacity(0.7), .purple.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
     }
 }

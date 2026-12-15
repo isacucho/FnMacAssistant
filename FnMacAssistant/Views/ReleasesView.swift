@@ -179,7 +179,7 @@ private struct ReleaseDetail: View {
     }
 }
 
-private struct ReleaseTagPill: View {
+struct ReleaseTagPill: View {
     let title: String
     let color: Color
 
@@ -193,7 +193,7 @@ private struct ReleaseTagPill: View {
     }
 }
 
-private extension ReleaseNote.Tag {
+extension ReleaseNote.Tag {
     var color: Color {
         switch self {
         case .new:

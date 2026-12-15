@@ -89,11 +89,14 @@ enum ReleaseNotes {
             isUnreleased: true,
             entries: [
                 .init(tag: .new, text: "New top bar layout with a brand menu, back and forward navigation and section tabs. It replaces the side navigation rail."),
-                .init(tag: .new, text: "Install section with the integrated FnMacInstaller module: catalog downloads, your own IPA, compatibility profiles and repair tools inside FnMacAssistant."),
+                .init(tag: .new, text: "Dashboard with the guided setup for IPATool, UnfairPlay, Direct Install and Sidelight. It replaces the separate Install section."),
+                .init(tag: .new, text: "Fall Guys can be downloaded from the Library and installed with the Sidelight account from the guided setup."),
+                .init(tag: .new, text: "A release notes window opens at launch when a new version is available or when this version's notes have not been shown yet."),
                 .init(tag: .new, text: "Library tab with search, status filter and sorting for the available Fortnite builds. Each build shows an Installed, Tested or Untested badge."),
                 .init(tag: .new, text: "Releases timeline with the version history grouped by month."),
                 .init(tag: .update, text: "Update Assistant and Game Assets have been removed."),
-                .init(tag: .update, text: "The IPA Downloads tab is in the top bar. Download and installer progress also appear in the bottom status bar.")
+                .init(tag: .update, text: "IPA Downloads is in the app menu of the top bar. Download, installer, Dashboard and Fall Guys progress appear in the bottom status bar, and its buttons stay in sync with the Home, Library and Downloads buttons."),
+                .init(tag: .bugFix, text: "The Releases tab no longer reappears on every launch. It is shown only while release notes are open.")
             ]
         ),
         ReleaseNote(

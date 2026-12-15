@@ -44,7 +44,6 @@
 		F31275D2E72D8F0E8DA558F4 /* Options.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3E385CEBED527D07568F1F4 /* Options.swift */; };
 		F38F8933316339084EC09740 /* FortniteInstallKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3CD8723CEFF5EE4EDBD7279 /* FortniteInstallKind.swift */; };
 		F3585385FE9F466339F54A48 /* InstallerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F91E6BF0BE5B1D576E11EB /* InstallerService.swift */; };
-		F39E344F0CB119133DF22761 /* InstallerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3432A63179D6C52D09B1599 /* InstallerView.swift */; };
 		A7E30001000000000000F002 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E30001000000000000F001 /* LibraryView.swift */; };
 		A7E30001000000000000F004 /* ReleasesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E30001000000000000F003 /* ReleasesView.swift */; };
 		A7E30001000000000000F006 /* ReleaseNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E30001000000000000F005 /* ReleaseNotes.swift */; };
@@ -120,7 +119,6 @@
 		F3E385CEBED527D07568F1F4 /* Options.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Options.swift; sourceTree = "<group>"; };
 		F3CD8723CEFF5EE4EDBD7279 /* FortniteInstallKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FortniteInstallKind.swift; sourceTree = "<group>"; };
 		F3F91E6BF0BE5B1D576E11EB /* InstallerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallerService.swift; sourceTree = "<group>"; };
-		F3432A63179D6C52D09B1599 /* InstallerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallerView.swift; sourceTree = "<group>"; };
 		A7E30001000000000000F001 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		A7E30001000000000000F003 /* ReleasesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleasesView.swift; sourceTree = "<group>"; };
 		A7E30001000000000000F005 /* ReleaseNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseNotes.swift; sourceTree = "<group>"; };
@@ -281,7 +279,6 @@
 				F30ABC3EB6DE2FF40948B036 /* Resources */,
 				F3CD8723CEFF5EE4EDBD7279 /* FortniteInstallKind.swift */,
 				F3F91E6BF0BE5B1D576E11EB /* InstallerService.swift */,
-				F3432A63179D6C52D09B1599 /* InstallerView.swift */,
 			);
 			path = Installer;
 			sourceTree = "<group>";
@@ -468,7 +465,6 @@
 				F31275D2E72D8F0E8DA558F4 /* Options.swift in Sources */,
 				F38F8933316339084EC09740 /* FortniteInstallKind.swift in Sources */,
 				F3585385FE9F466339F54A48 /* InstallerService.swift in Sources */,
-				F39E344F0CB119133DF22761 /* InstallerView.swift in Sources */,
 				F3D38E5FE94A1B0592F14E98 /* TopBar.swift in Sources */,
 				A7C1E0F1A2B3C4D5E6F70002 /* StyledMenu.swift in Sources */,
 				A7E30001000000000000F006 /* ReleaseNotes.swift in Sources */,

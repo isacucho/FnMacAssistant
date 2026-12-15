@@ -11,6 +11,8 @@ import Foundation
 
 struct DownloadsView: View {
     @ObservedObject var downloadManager = DownloadManager.shared
+    @ObservedObject private var installerService = InstallerService.shared
+    @ObservedObject private var fallGuysInstaller = FallGuysInstaller.shared
     @StateObject private var ipaFetcher = IPAFetcher.shared
 
     @State private var shownVersion: String? = nil
@@ -426,8 +428,7 @@ struct DownloadsView: View {
 
                         Button(role: .destructive) {
                             withAnimation {
-                                downloadManager.cancelCurrentDownload()
-                                downloadManager.clearDownloads()
+                                downloadManager.cancelAndClear(active)
                             }
                         } label: {
                             Label("Cancel", systemImage: "xmark.circle.fill")
@@ -448,6 +449,16 @@ struct DownloadsView: View {
                     }
                     .buttonStyle(.bordered)
                     .disabled(active.localFileURL == nil)
+
+                    if let fileURL = active.localFileURL, fileURL.pathExtension.lowercased() == "ipa" {
+                        Button {
+                            DownloadedIPA.install(fileURL)
+                        } label: {
+                            Label("Install", systemImage: "square.and.arrow.down.on.square")
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(!DownloadedIPA.canInstall(fileURL))
+                    }
 
                     Button(role: .destructive) {
                         withAnimation {
