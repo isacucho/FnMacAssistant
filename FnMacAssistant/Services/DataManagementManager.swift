@@ -577,7 +577,7 @@ final class DataManagementManager: ObservableObject {
                 }
 
                 do {
-                    try process.run()
+                    try process.runLogged("unzip", "Extract archive")
                 } catch {
                     outputPipe.fileHandleForReading.readabilityHandler = nil
                     continuation.resume(throwing: DataManagementError.archiveImportFailed)
@@ -967,8 +967,8 @@ final class DataManagementManager: ObservableObject {
     }
 
     private func gameVersionFromCloudContent() -> String? {
-        let cloudJSON = "/Applications/Fortnite.app/Wrapper/FortniteClient-IOS-Shipping.app/Cloud/cloudcontent.json"
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: cloudJSON)),
+        let cloudJSON = V3Sideloading.installedGameResources.appendingPathComponent("Cloud/cloudcontent.json")
+        guard let data = try? Data(contentsOf: cloudJSON),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let buildVersion = json["BuildVersion"] as? String else {
             return nil
@@ -1360,7 +1360,7 @@ final class DataManagementManager: ObservableObject {
                 }
 
                 do {
-                    try process.run()
+                    try process.runLogged("zip", "Create archive")
                 } catch {
                     outputPipe.fileHandleForReading.readabilityHandler = nil
                     try? fm.removeItem(at: tempZipURL)
@@ -1658,7 +1658,7 @@ final class DataManagementManager: ObservableObject {
         process.standardError = Pipe()
 
         do {
-            try process.run()
+            try process.runLogged("unzip", "Inspect archive")
             process.waitUntilExit()
             guard process.terminationStatus == 0 else { return [] }
             let data = outputPipe.fileHandleForReading.readDataToEndOfFile()
@@ -1698,7 +1698,7 @@ final class DataManagementManager: ObservableObject {
         process.arguments = ["-tqq", archiveURL.path]
 
         do {
-            try process.run()
+            try process.runLogged("unzip", "Validate archive")
             process.waitUntilExit()
             return process.terminationStatus == 0
         } catch {

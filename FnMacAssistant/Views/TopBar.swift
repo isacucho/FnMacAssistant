@@ -71,6 +71,7 @@ struct BrandButton: View {
 }
 
 struct TopBar: View {
+    @Environment(\.openWindow) private var openWindow
     @Binding var selection: SidebarSection
     let showsReleases: Bool
     let leadingInset: CGFloat
@@ -90,6 +91,9 @@ struct TopBar: View {
                     goForward: goForward
                 )
                 Spacer(minLength: 0)
+                TopBarIconButton(systemImage: "terminal", help: "Show Console") {
+                    openWindow(id: "tool-console")
+                }
                 TopBarIconButton(systemImage: "questionmark.circle", help: SidebarSection.faq.title) {
                     selection = .faq
                 }
@@ -260,6 +264,7 @@ struct TopTabBar: View {
     let showsReleases: Bool
     @ObservedObject private var installer = InstallerService.shared
     @ObservedObject private var downloadManager = DownloadManager.shared
+    @ObservedObject private var setup = V3SetupModel.shared
 
     var body: some View {
         HStack(spacing: 2) {
@@ -281,6 +286,8 @@ struct TopTabBar: View {
         switch section {
         case .install:
             return installer.job != nil || downloadManager.isDownloading
+        case .dashboard:
+            return setup.installationTask != nil
         default:
             return false
         }

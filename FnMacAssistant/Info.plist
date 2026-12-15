@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSAppDataUsageDescription</key>
+	<string>FnMacAssistant uses Fortnite’s container data to find your game files and move old containers to the Trash when you confirm.</string>
 	<key>SUFeedURL</key>
 	<string>https://isacucho.github.io/FnMacAssistant/appcast.xml</string>
 	<key>SUPublicEDKey</key>

@@ -17,6 +17,8 @@ struct ContentView: View {
     @State private var forwardStack: [SidebarSection] = []
     @State private var isTraversingHistory = false
     @State private var isFullScreen = false
+    @AppStorage("v3ShowUnfinishedSetup") private var showUnfinishedSetup = true
+    @State private var showingV3Setup = false
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
     @ObservedObject private var dataManager = DataManagementManager.shared
     @ObservedObject private var patchManager = PatchManager.shared
@@ -84,6 +86,8 @@ struct ContentView: View {
                         DownloadsView(downloadManager: DownloadManager.shared)
                     case .install:
                         InstallerView(selection: $selection)
+                    case .dashboard:
+                        V3DashboardView()
                     case .patch:
                         PatchView()
                     case .dataManagement:
@@ -131,6 +135,9 @@ struct ContentView: View {
             colorScheme == .dark ? .ultraThickMaterial : .regularMaterial,
             for: .window
         )
+        .sheet(isPresented: $showingV3Setup) {
+            V3SetupView(model: V3SetupModel.shared)
+        }
         .sheet(item: $startupSheet) { sheet in
             switch sheet {
             case .prerelease:
@@ -258,8 +265,9 @@ struct ContentView: View {
             }
 
             InstallerService.shared.loadCatalog()
+            showingV3Setup = showUnfinishedSetup && !V3SetupModel.shared.completed
             await ipaFetcher.fetchAvailableIPAs()
-            if sparkleUpdater.isPrereleaseBuild && !isPrereleaseSuppressedForCurrent {
+            if !showingV3Setup && sparkleUpdater.isPrereleaseBuild && !isPrereleaseSuppressedForCurrent {
                 startupSheet = .prerelease
             }
             queueUnsupportedMacOSSheetIfNeeded()
@@ -267,6 +275,16 @@ struct ContentView: View {
             await performStartupContainerDetectionIfNeeded()
             performStartupDataPathCheck()
             await monitorExternalDriveDisconnects()
+        }
+        .task {
+            let setup = V3SetupModel.shared
+            if setup.ipaTool == nil && !setup.busy { await setup.checkTool() }
+        }
+        .task {
+            while !Task.isCancelled {
+                await V3SetupModel.shared.checkRelease()
+                try? await Task.sleep(for: .seconds(7200))
+            }
         }
         .onChange(of: startupSheet) { _, newValue in
             if newValue == nil {
@@ -695,15 +713,20 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case library
     case downloads
     case install
+    case dashboard
     case patch
     case dataManagement
     case releases
     case faq
     case settings
 
-    static let tabs: [SidebarSection] = [.home, .library, .install, .dataManagement]
+    static let tabs: [SidebarSection] = [.home, .library, .install, .dashboard, .dataManagement]
 
     var id: String { rawValue }
+
+    var isAdvanced: Bool {
+        self == .patch
+    }
 
     var title: String {
         switch self {
@@ -715,6 +738,8 @@ enum SidebarSection: String, CaseIterable, Identifiable {
             return "IPA Downloads"
         case .install:
             return "Install"
+        case .dashboard:
+            return "Dashboard"
         case .patch:
             return "Patch"
         case .dataManagement:
@@ -749,6 +774,8 @@ enum SidebarSection: String, CaseIterable, Identifiable {
             return "arrow.down.circle.fill"
         case .install:
             return "shippingbox.fill"
+        case .dashboard:
+            return "square.stack.3d.up.fill"
         case .patch:
             return "wrench.and.screwdriver.fill"
         case .dataManagement:

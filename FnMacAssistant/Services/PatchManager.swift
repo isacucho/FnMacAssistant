@@ -29,6 +29,7 @@ final class PatchManager: ObservableObject {
     // MARK: - Public Entry Point
     @MainActor
     func startPatch() {
+        guard !isPatching else { return }
         patchAttempts += 1
         if patchAttempts >= 3 {
             showRepeatedPatchWarning()
@@ -36,6 +37,7 @@ final class PatchManager: ObservableObject {
             return
         }
         
+        setState(isPatching: true, completed: false)
         Task.detached(priority: .userInitiated) {
             await self.runPatch()
         }
@@ -50,7 +52,6 @@ final class PatchManager: ObservableObject {
     // MARK: - Patch Steps
     private func runPatch() async {
         log("Starting patch process...")
-        setState(isPatching: true, completed: false)
 
         if FortniteInstallKind.isInstallerApp(URL(fileURLWithPath: fortniteAppPath, isDirectory: true)) {
             log("Fortnite.app was installed by the Install section and does not use the sideload patch. Use Repair in the Install section instead.")
@@ -87,39 +88,79 @@ final class PatchManager: ObservableObject {
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
         
+        _ = await completePatch()
+    }
+
+    @MainActor
+    func patchAfterSideload(status: (String) -> Void) async throws {
+        guard !isPatching else { throw PostInstallError.busy }
+        setState(isPatching: true, completed: false)
+        defer { isPatching = false }
+        try Task.checkCancellation()
+        let url = URL(fileURLWithPath: fortniteAppPath, isDirectory: true)
+        status("Opening Fortnite for the first time…")
+        ToolConsole.log("Fortnite", "Launching installed app")
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        let app: NSRunningApplication
+        do {
+            app = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        } catch {
+            ToolConsole.log("Fortnite", "Launch failed", failed: true)
+            throw PostInstallError.launch
+        }
+        status("Waiting for Fortnite to exit before patching…")
+        ToolConsole.log("Fortnite", "Waiting for first launch to exit")
+        let deadline = ContinuousClock.now + .seconds(90)
+        while !app.isTerminated || FortniteContainerWriteGuard.isMainFortniteAppRunning() {
+            guard ContinuousClock.now < deadline else {
+                ToolConsole.log("Fortnite", "First launch did not exit", failed: true)
+                throw PostInstallError.timeout
+            }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        try Task.checkCancellation()
+        guard FortniteContainerWriteGuard.confirmCanModifyContainer() else { throw CancellationError() }
+        status("Applying the Fortnite patch…")
+        ToolConsole.log("Fortnite", "Applying patch")
+        let success = await completePatch()
+        ToolConsole.log("Fortnite", success ? "Patch complete" : "Patch failed", failed: !success)
+        if !success { throw PostInstallError.patch }
+    }
+
+    private enum PostInstallError: LocalizedError {
+        case busy, launch, timeout, patch
+
+        var errorDescription: String? {
+            switch self {
+            case .busy: "Fortnite is already being patched."
+            case .launch: "Fortnite was installed, but its first launch failed. The patch hasn’t been applied."
+            case .timeout: "Fortnite is still running after 90 seconds. The patch hasn’t been applied."
+            case .patch: "Fortnite was installed, but patching failed. Check App Management permissions."
+            }
+        }
+    }
+
+    private func completePatch() async -> Bool {
         log("Applying patch...")
         let result = await applyProvisionPatch()
         switch result {
-        case .success:
+        case .success, .alreadyApplied:
             if UserDefaults.standard.bool(forKey: "enableInGameDownloadFolder") {
-                let canModify = await MainActor.run {
-                    FortniteContainerWriteGuard.confirmCanModifyContainer()
-                }
-                if canModify {
+                if FortniteContainerWriteGuard.confirmCanModifyContainer() {
                     updateBackgroundHttpFolder()
                 } else {
                     log("Skipped BackgroundHttp update because Fortnite is running.")
                 }
             }
-            log("Patch successfully applied. You can now open Fortnite.")
+            log(result == .success ? "Patch successfully applied. You can now open Fortnite." : "Patch was already applied.")
             finish(true)
-        case .alreadyApplied:
-            if UserDefaults.standard.bool(forKey: "enableInGameDownloadFolder") {
-                let canModify = await MainActor.run {
-                    FortniteContainerWriteGuard.confirmCanModifyContainer()
-                }
-                if canModify {
-                    updateBackgroundHttpFolder()
-                } else {
-                    log("Skipped BackgroundHttp update because Fortnite is running.")
-                }
-            }
-            log("Patch was already applied. No changes were made.")
-            finish(false)
+            return true
         case .failed:
-            log("Failed to apply patch. If this happened due to permissions, grant Full Disk Access to FnMacAssistant, or if you prefer not to, grant App Management permission.")
+            log("Failed to apply patch. If this happened due to permissions, grant App Management permission to FnMacAssistant.")
             await promptPatchPermissions()
             finish(false)
+            return false
         }
     }
 
@@ -309,7 +350,7 @@ final class PatchManager: ObservableObject {
         log("Replacing provisioning file...")
         let success = await moveFileWithShell(from: tempURL.path, to: provisionPath)
         if !success {
-            log("Failed to replace provisioning file. Grant Full Disk Access to FnMacAssistant, or if you prefer not to, grant App Management permission.")
+            log("Failed to replace provisioning file. Grant App Management permission to FnMacAssistant.")
         }
         return success ? .success : .failed
     }
@@ -352,10 +393,9 @@ final class PatchManager: ObservableObject {
     }
 
     private func readCloudBuildVersion() -> String? {
-        let cloudJSON =
-        "/Applications/Fortnite.app/Wrapper/FortniteClient-IOS-Shipping.app/Cloud/cloudcontent.json"
+        let cloudJSON = V3Sideloading.installedGameResources.appendingPathComponent("Cloud/cloudcontent.json")
 
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: cloudJSON)),
+        guard let data = try? Data(contentsOf: cloudJSON),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else {
             return nil
@@ -388,8 +428,8 @@ final class PatchManager: ObservableObject {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
-                process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-                process.arguments = ["bash", "-c", "mv -f '\(from)' '\(to)'"]
+                process.executableURL = URL(fileURLWithPath: "/bin/mv")
+                process.arguments = ["-f", from, to]
                 
                 do {
                     try process.run()
@@ -400,8 +440,8 @@ final class PatchManager: ObservableObject {
                 
                 DispatchQueue.global().asyncAfter(deadline: .now() + 10) {
                     if process.isRunning {
+                        // waitUntilExit owns the only completion after launch.
                         process.terminate()
-                        continuation.resume(returning: false)
                     }
                 }
                 
@@ -423,7 +463,7 @@ final class PatchManager: ObservableObject {
         alert.messageText = "Permission Required"
         alert.informativeText = """
         FnMacAssistant needs permission to modify Fortnite's internal files.
-        Grant Full Disk Access to FnMacAssistant, or if you prefer not to, grant App Management permission.
+        Grant App Management permission to FnMacAssistant.
         """
         alert.addButton(withTitle: "Go to Privacy & Security")
         alert.addButton(withTitle: "Cancel")
