@@ -62,6 +62,7 @@ final class V3SetupModel: ObservableObject {
     }
 
     func refreshSetupStatus() async {
+        await validateStoredUnfairPlay()
         await refreshEnrollment()
         if method == .sideloading { await checkSidelightSession() }
     }
@@ -99,6 +100,7 @@ final class V3SetupModel: ObservableObject {
     @Published private(set) var enrollmentProgress: String?
     private var temporaryWeather: V3UnfairPlaySetup.InstalledApp?
     @Published private(set) var unfairPlay = UserDefaults.standard.url(forKey: "v3UnfairPlayURL")
+    private var validatedUnfairPlayPath: String?
     static let fortniteStoreID: Int64 = 6483539426
     private var verification: CheckedContinuation<String, Error>?
 
@@ -496,6 +498,53 @@ final class V3SetupModel: ObservableObject {
         UserDefaults.standard.set(url, forKey: "v3UnfairPlayURL")
     }
 
+    @discardableResult
+    func selectUnfairPlay(_ url: URL) async -> Bool {
+        guard !busy, installationTask == nil else { return false }
+        busy = true
+        enrollmentStatus = nil
+        enrollmentProgress = "Checking UnfairPlay…"
+        defer {
+            busy = false
+            enrollmentProgress = nil
+        }
+        do {
+            try await V3UnfairPlaySetup.validateExecutable(at: url)
+        } catch {
+            enrollmentStatus = error.localizedDescription
+            return false
+        }
+        setUnfairPlay(url)
+        validatedUnfairPlayPath = url.standardizedFileURL.path
+        return true
+    }
+
+    func validateStoredUnfairPlay() async {
+        guard let current = unfairPlay, !busy, installationTask == nil,
+              validatedUnfairPlayPath != current.standardizedFileURL.path else { return }
+        if (try? await V3UnfairPlaySetup.validateExecutable(at: current)) != nil {
+            if unfairPlay == current { validatedUnfairPlayPath = current.standardizedFileURL.path }
+            return
+        }
+        guard unfairPlay == current, !busy, installationTask == nil else { return }
+        let managed = V3UnfairPlaySetup.managedExecutable
+        if current.standardizedFileURL.path != managed.standardizedFileURL.path,
+           FileManager.default.isExecutableFile(atPath: managed.path),
+           (try? await V3UnfairPlaySetup.validateExecutable(at: managed)) != nil,
+           unfairPlay == current, !busy, installationTask == nil {
+            setUnfairPlay(managed)
+            validatedUnfairPlayPath = managed.standardizedFileURL.path
+            enrollmentStatus = "The selected file isn’t UnfairPlay, so FnMacAssistant switched to the downloaded UnfairPlay."
+            return
+        }
+        guard unfairPlay == current else { return }
+        unfairPlay = nil
+        validatedUnfairPlayPath = nil
+        clearEnrollmentVerification()
+        UserDefaults.standard.removeObject(forKey: "v3UnfairPlayURL")
+        enrollmentStatus = V3UnfairPlaySetup.Failure.notUnfairPlay.localizedDescription
+    }
+
     enum EnrollmentPresence: Sendable {
         case checking, found, missing, unavailable
     }
@@ -677,6 +726,7 @@ final class V3SetupModel: ObservableObject {
             }
         }
         unfairPlay = nil
+        validatedUnfairPlayPath = nil
         enrollmentStatus = nil
         clearEnrollmentVerification()
         UserDefaults.standard.removeObject(forKey: "v3UnfairPlayURL")

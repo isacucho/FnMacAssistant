@@ -1044,10 +1044,11 @@ private struct V3UnfairPlayControls: View {
 
     private func prepare() async {
         checking = true
+        await model.validateStoredUnfairPlay()
         await model.refreshEnrollment()
         if model.unfairPlay == nil,
-           FileManager.default.isExecutableFile(atPath: V3UnfairPlaySetup.managedExecutable.path) {
-            model.setUnfairPlay(V3UnfairPlaySetup.managedExecutable)
+           FileManager.default.isExecutableFile(atPath: V3UnfairPlaySetup.managedExecutable.path),
+           await model.selectUnfairPlay(V3UnfairPlaySetup.managedExecutable) {
             await model.refreshEnrollment()
         }
         await model.checkDownloadOwnership(.unfairPlay)
@@ -1072,8 +1073,10 @@ private struct V3UnfairPlayControls: View {
 
     private func selectBinary() {
         guard let url = chooseExecutable(named: "UnfairPlay") else { return }
-        model.setUnfairPlay(url)
-        Task { await prepare() }
+        Task {
+            guard await model.selectUnfairPlay(url) else { return }
+            await prepare()
+        }
     }
 
 }

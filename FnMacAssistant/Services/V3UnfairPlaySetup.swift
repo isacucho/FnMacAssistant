@@ -23,6 +23,7 @@ enum V3UnfairPlaySetup {
     enum Failure: LocalizedError {
         case invalidApp
         case invalidExecutable
+        case notUnfairPlay
         case weatherAlreadyInstalled
         case weatherInstallFailed
         case authorizationCanceled
@@ -35,6 +36,8 @@ enum V3UnfairPlaySetup {
                 "Select a Mac App Store installation of an iPhone or iPad app."
             case .invalidExecutable:
                 "Select a readable, executable UnFairPlay binary."
+            case .notUnfairPlay:
+                "This file isn’t UnfairPlay. Select the unfairplay binary or use Download UnfairPlay."
             case .weatherAlreadyInstalled:
                 "Multiple copies of iOS Weather were found, or another copy appeared during setup. Keep one copy and try again."
             case .weatherInstallFailed:
@@ -106,7 +109,131 @@ enum V3UnfairPlaySetup {
               let digest = try? await V3ToolDownload().executableDigest(at: resolved, limit: .max) else {
             throw Failure.invalidExecutable
         }
+        try await validateExecutable(at: resolved)
+        guard (try? await V3ToolDownload().executableDigest(at: resolved, limit: .max)) == digest else {
+            throw Failure.invalidExecutable
+        }
         return Build(url: resolved, digest: digest)
+    }
+
+    nonisolated static func validateExecutable(at url: URL) async throws {
+        let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard resolved.isFileURL else { throw Failure.invalidExecutable }
+        var info = stat()
+        guard lstat(resolved.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              FileManager.default.isExecutableFile(atPath: resolved.path) else {
+            throw Failure.invalidExecutable
+        }
+        let bundled = resolved.deletingLastPathComponent().pathComponents.contains { component in
+            ["app", "appex", "framework"].contains((component as NSString).pathExtension.lowercased())
+                || ["payload", "wrapper"].contains(component.lowercased())
+        }
+        guard !bundled else { throw Failure.notUnfairPlay }
+
+        let version = try await probe(resolved, argument: "--version")
+        let firstLine = version.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty } ?? ""
+        guard firstLine.range(of: #"^unfairplay version v?\d+(\.\d+)*"#,
+                              options: [.regularExpression, .caseInsensitive]) != nil else {
+            throw Failure.notUnfairPlay
+        }
+
+        let help = try await probe(resolved, argument: "--help")
+        let commands = Set(help.split(whereSeparator: \.isNewline).compactMap { line -> String? in
+            guard line.first?.isWhitespace == true else { return nil }
+            return line.split(whereSeparator: \.isWhitespace).first.map { $0.lowercased() }
+        })
+        guard commands.isSuperset(of: ["decrypt", "setup"]) else { throw Failure.notUnfairPlay }
+    }
+
+    nonisolated private static func probe(_ executable: URL, argument: String) async throws -> String {
+        let files = FileManager.default
+        let directory = files.temporaryDirectory.appendingPathComponent("UnfairPlayCheck-\(UUID().uuidString)",
+                                                                         isDirectory: true)
+        try files.createDirectory(at: directory, withIntermediateDirectories: false,
+                                  attributes: [.posixPermissions: 0o700])
+        defer { try? files.removeItem(at: directory) }
+
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = [argument]
+        process.currentDirectoryURL = directory
+        process.environment = [
+            "HOME": files.homeDirectoryForCurrentUser.path,
+            "PATH": "/usr/bin:/bin",
+            "TMPDIR": directory.path,
+            "LC_ALL": "C"
+        ]
+        process.standardInput = FileHandle.nullDevice
+        let output = BoundedOutput(limit: 8 * 1024)
+        process.standardOutput = output.pipe
+        process.standardError = output.pipe
+        do {
+            try process.run()
+        } catch {
+            output.close()
+            throw Failure.notUnfairPlay
+        }
+        output.start()
+        defer {
+            if process.isRunning {
+                kill(process.processIdentifier, SIGKILL)
+                process.waitUntilExit()
+            }
+            output.close()
+        }
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
+        while process.isRunning {
+            try Task.checkCancellation()
+            guard clock.now < deadline else { throw Failure.notUnfairPlay }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        guard process.terminationReason == .exit, process.terminationStatus == 0 else {
+            throw Failure.notUnfairPlay
+        }
+        return String(decoding: output.finish(waitingUpTo: .seconds(1)), as: UTF8.self)
+    }
+
+    nonisolated private final class BoundedOutput: @unchecked Sendable {
+        let pipe = Pipe()
+        private let limit: Int
+        private let lock = NSLock()
+        private let done = DispatchSemaphore(value: 0)
+        private var buffer = Data()
+
+        init(limit: Int) {
+            self.limit = limit
+        }
+
+        func start() {
+            try? pipe.fileHandleForWriting.close()
+            let reader = pipe.fileHandleForReading
+            DispatchQueue.global(qos: .utility).async { [self] in
+                while true {
+                    let chunk = reader.availableData
+                    if chunk.isEmpty { break }
+                    lock.lock()
+                    let room = max(0, limit - buffer.count)
+                    if room > 0 { buffer.append(chunk.prefix(room)) }
+                    lock.unlock()
+                }
+                try? reader.close()
+                done.signal()
+            }
+        }
+
+        func finish(waitingUpTo timeout: DispatchTimeInterval) -> Data {
+            _ = done.wait(timeout: .now() + timeout)
+            lock.lock()
+            defer { lock.unlock() }
+            return buffer
+        }
+
+        func close() {
+            try? pipe.fileHandleForWriting.close()
+        }
     }
 
     static func downloadWeather(using ipaTool: URL, installing: () -> Void) async throws -> InstalledApp {
