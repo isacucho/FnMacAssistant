@@ -383,7 +383,7 @@ struct DownloadsView: View {
     private func actionButton(_ title: String, systemImage: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .font(.system(size: 14, weight: .bold))
+                .font(.headline)
                 .lineLimit(1)
                 .frame(minWidth: 140)
         }

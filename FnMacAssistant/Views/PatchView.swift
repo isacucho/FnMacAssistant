@@ -88,10 +88,10 @@ FnMacAssistant will open Fortnite, wait a few seconds, then apply the patch.
                                 Text(patchManager.patchCompleted ? "Patch Applied" : "Apply Patch")
                                     .font(.system(size: 15, weight: .semibold))
                             }
-                            .padding(.vertical, 10)
-                            .padding(.horizontal, 14)
+                            .padding(.vertical, 2)
+                            .padding(.horizontal, 6)
                         }
-                        .prominentActionButton()
+                        .prominentActionButton(large: true)
                         .disabled(patchManager.isPatching || installer.installKind.isInstaller)
                         Spacer()
 

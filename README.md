@@ -30,50 +30,57 @@ You can also support me through buy me a coffee!
 
 ## Guide
 
-FnMacAssistant 3 has a left navigation rail with these sections:
+FnMacAssistant 3 uses a top tab bar with four tabs (`⌘1`–`⌘4`):
 
-| Section | What it does |
+| Tab | What it does |
 |---|---|
-| Home | Hero banner with one primary button that follows your setup (Download IPA, Install, Apply Patch or Play) and a library of installed and available builds. |
-| Install | Installs a Fortnite IPA directly as `/Applications/Fortnite.app` (FnMacInstaller engine): IPA source list, install from file, compatibility profile, optional dylibs, repair and runtime updates. |
-| Downloads | IPA download list and download folder. Active downloads also appear in the bottom download tray. |
-| Patch | Sideload patch for copies installed with Sideloadly or PlumeImpactor. |
-| Data Manager | Moves or cleans Fortnite game data. |
-| FAQ / Settings | Help and app preferences. |
+| Home | Hero banner with one primary button that follows your setup (Download, Install or Play), quick links and the FAQ shortcut. |
+| Versions | Fortnite IPA versions: pick a tested version and download it, then install it directly as `/Applications/Fortnite.app` (FnMacInstaller engine), or use `Install from File…` for an IPA you already have. |
+| Dashboard | Installed and App Store versions, installation method (direct install, sideloading or IPA export), tweak selection and IPA source (App Store, saved IPA or a local file). |
+| Data | Moves or cleans Fortnite game data. |
+
+FAQ and Console are in the top bar and in the menu bar (`Help` and `View`). Settings open in a standard Settings window (`⌘,`). The `Patch` tool for sideloaded copies is available from the app icon menu when advanced tools are enabled in Settings.
+
+macOS integration:
+
+- Drag an `.ipa` onto the window to install it, or onto the Dashboard to use it as the IPA source. `⌘O` opens `Install IPA from File…`.
+- The `Fortnite` menu and the Dock menu have `Play Fortnite` and `Show Fortnite in Finder`.
+- Active downloads and installs show progress on the Dock icon and keep the Mac from going to sleep. A badge appears when a FnMacAssistant update is available.
+- Notifications for finished downloads, finished or failed installs and Fortnite updates (toggle in Settings).
+- Shortcuts and Spotlight actions: `Play Fortnite` and `Open Fortnite Versions`.
 
 > [!NOTE]
 > To get full app functionality, you need to give FnMacAssistant Full Disk Access.
 >
 >Go to `System Settings > Privacy & Security > Full Disk Access` and toggle 'FnMacAssistant.app' on, or add it if it isn't listed.
 
-### Option A: Install section (no Apple ID needed)
+### Option A: Direct install (no Apple ID needed)
 
 1. Download [FnMacAssistant](https://github.com/isacucho/FnMacAssistant/releases/latest) and drag it to your Applications folder.
-2. Open FnMacAssistant and go to `Install`.
-3. Pick a tested IPA in `IPA Sources` and click `Download & Install`, or click `Install IPA…` to use an IPA you already downloaded. The Home `Install` button does the same with the IPA from the download tray.
-4. Optionally pick a compatibility profile and add optional dylibs before installing.
-5. When the tray shows the job finished, press `Play` on Home. Fortnite downloads its game data in game on first launch.
+2. Open FnMacAssistant and go to `Versions`.
+3. Pick a tested version, click `Download`, then click `Install` (also available from the download tray and the Home button). Use `Install from File…` (or drop the IPA on the window) to install an IPA you already downloaded.
+4. When the tray shows the job finished, press `Play` on Home. Fortnite downloads its game data in game on first launch.
 
-Installer-made copies are signed locally and do not use the sideload patch. The `Patch` section is disabled for them; use `Repair…` and `Check Runtime Updates` in `Install` instead.
+Installer-made copies are signed locally and do not use the sideload patch.
 
 ### Option B: Sideload (Sideloadly or PlumeImpactor)
 
 1. Download and install [Sideloadly](https://sideloadly.io/) or [PlumeImpactor](https://github.com/claration/Impactor/releases/latest).
-2. Open FnMacAssistant. Navigate to `Downloads` (or use the Home button), select your desired IPA and click `Download`.
+2. Open FnMacAssistant. Navigate to `Versions` (or use the Home button), select your desired IPA and click `Download`.
 3. Open your sideloading app of choice and log in with your Apple ID.
 4. Drag and drop your freshly downloaded IPA. Make sure to select your Mac (`Apple Silicon` on Sideloadly and `[LOCAL] This Mac` on Impactor) and click Install/Start.
-5. Wait for the installation to complete, then go back to FnMacAssistant, open `Patch` and click `Apply Patch`. \
+5. Wait for the installation to complete, then go back to FnMacAssistant, open `Patch` from the app icon menu and click `Apply Patch`. \
 (NOTICE: you might need to go to Privacy & Security and click `Open Anyway`)
 6. Open Fortnite and let it download its game data in game.
 
-The Install section will not replace a sideloaded `/Applications/Fortnite.app`. Remove it first if you want to switch to the Install section.
+Direct install will not replace a sideloaded `/Applications/Fortnite.app`. Remove it first if you want to switch to direct install.
 
 ### Building from source
 
-The Install section needs the `Fortnite.app` launcher template and compatibility dylibs from [FnMacInstaller](https://github.com/JustPatrox/FnMacInstaller). The Xcode target has a `Build Installer Template` Run Script phase that runs `Scripts/build-installer-template.sh`, which compiles them from the FnMacInstaller sources into `FnMacAssistant.app/Contents/Resources/Fortnite.app`.
+Direct install needs the `Fortnite.app` launcher template and compatibility dylibs from [FnMacInstaller](https://github.com/JustPatrox/FnMacInstaller). The Xcode target has a `Build Installer Template` Run Script phase that runs `Scripts/build-installer-template.sh`, which compiles them from the FnMacInstaller sources into `FnMacAssistant.app/Contents/Resources/Fortnite.app`.
 
 - Clone FnMacInstaller next to this repository (`../FnMacInstaller`) or set `FNMAC_INSTALLER_DIR` to its path.
-- If the sources are missing, the build prints a warning and the Install section reports that the template is missing.
+- If the sources are missing, the build prints a warning and direct install reports that the template is missing.
 - `ENABLE_USER_SCRIPT_SANDBOXING` is disabled for the target so the script can read the FnMacInstaller sources.
 
 The tested IPA registry, its signatures and the update public keys are bundled from `FnMacAssistant/Modules/Installer/Resources`. Installer identifiers (`local.fnmacinstaller.*`) are kept unchanged.
@@ -85,26 +92,26 @@ The tested IPA registry, its signatures and the update public keys are bundled f
 
 Fortnite downloads its game data in game the first time it opens.
 
-1. Make sure Fortnite is installed from the Install section or patched in the Patch section.
+1. Make sure Fortnite is installed from the Versions tab or patched with the Patch tool.
 2. Open Fortnite and let it finish downloading its content. Keep the window open until the download completes.
-3. If the error persists, use `Repair…` in the Install section (installer copies) or apply the patch again (sideloaded copies).
+3. If the error persists, reinstall the version from the Versions tab (installer copies) or apply the patch again (sideloaded copies).
 
 ### How do I update the game
-Installer copies (Install section):
+Installer copies (Versions tab):
 
-1. Download the updated IPA from the Install section or Downloads.
-2. Click `Install IPA…` or `Download & Install`. The existing Fortnite.app is replaced and game data is kept.
+1. Download the updated IPA from the Versions tab.
+2. Install it, or click `Install from File…`. The existing Fortnite.app is replaced and game data is kept.
 
 Sideloaded copies (Patch section):
 
 1. Download the updated IPA.
 2. Install it through PlumeImpactor or Sideloadly using the same Apple ID you used previously.
-3. On FnMacAssistant, go to the 'Patch' section and click on 'Apply Patch'.
+3. On FnMacAssistant, open 'Patch' from the app icon menu and click on 'Apply Patch'.
 4. If prompted, go to 'System Settings > Privacy & Security', scroll down and click on 'Open Anyway'.
 
 ### Error: “Fortnite” cannot be opened because the developer did not intend for it to be run on this Mac.
 
-This error might appear 7 days after you first installed a sideloaded copy, because sideloaded apps expire every 7 days. Copies installed from the Install section are signed locally and do not expire. To fix a sideloaded copy:
+This error might appear 7 days after you first installed a sideloaded copy, because sideloaded apps expire every 7 days. Copies installed from the Versions tab are signed locally and do not expire. To fix a sideloaded copy:
 
 1. Delete Fortnite.app from Applications.
 2. Reinstall the IPA using Sideloadly or PlumeImpactor.
@@ -159,6 +166,6 @@ If you have any questions that are not in here, join the [Fortnite Mac discord s
 
 - [rt-someone](https://github.com/rt-someone) and [KohlerVG](https://github.com/KohlerVG) for [FnMacTweak](https://github.com/KohlerVG/FnMacTweak)
 - [VictorWads](https://github.com/victorwads) for external drive support
-- [JustPatrox](https://github.com/JustPatrox) for [FnMacInstaller](https://github.com/JustPatrox/FnMacInstaller), used by the Install section
+- [JustPatrox](https://github.com/JustPatrox) for [FnMacInstaller](https://github.com/JustPatrox/FnMacInstaller), used for direct install
 - [Jasonsika](https://jasonsika.com/) for the app icon
 - [xnetcat](https://github.com/xnetcat) for MacOS 26.4 support

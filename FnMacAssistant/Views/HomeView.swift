@@ -303,11 +303,11 @@ struct HomeView: View {
     private func primaryButton(_ title: String, systemImage: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .font(.system(size: 15, weight: .bold))
+                .font(.headline)
                 .lineLimit(1)
                 .frame(minWidth: 150)
         }
-        .prominentActionButton(large: true, tint: .blue)
+        .prominentActionButton(large: true)
         .disabled(!enabled)
     }
 

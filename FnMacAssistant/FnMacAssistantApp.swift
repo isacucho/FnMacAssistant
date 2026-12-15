@@ -23,6 +23,9 @@ struct FnMacAssistantApp: App {
         .defaultSize(width: windowSize.width, height: windowSize.height)
         .windowResizability(.contentMinSize)
         .windowStyle(.hiddenTitleBar)
+        .commands {
+            AppCommands(sparkleUpdater: sparkleUpdater, openWindow: openWindow)
+        }
 
         Window("Release Notes", id: "release-notes") {
             ReleasesView()
@@ -34,54 +37,54 @@ struct FnMacAssistantApp: App {
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
 
-        .commands {
-            CommandGroup(after: .toolbar) {
-                Button("Show Console") { openWindow(id: "tool-console") }
-                    .keyboardShortcut("l", modifiers: [.command, .option])
-            }
-            CommandGroup(after: .appInfo) {
-                Button("Check for Updates…") {
-                    sparkleUpdater.checkForUpdates()
-                }
-                .disabled(!sparkleUpdater.canCheckForUpdates)
-            }
-        }
-
         Window("Console", id: "tool-console") {
             ToolConsoleView()
         }
         .defaultSize(width: 760, height: 390)
         .defaultLaunchBehavior(.suppressed)
+
+        Settings {
+            SettingsView()
+                .frame(minWidth: 620, idealWidth: 680, minHeight: 480, idealHeight: 640)
+        }
+        .windowResizability(.contentMinSize)
     }
 }
 
+@MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        SystemIntegration.shared.start()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
     }
-}
 
-private struct LegacyProminentButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    let large: Bool
-    var tint: Color? = nil
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        let play = NSMenuItem(title: "Play Fortnite", action: #selector(playFortnite), keyEquivalent: "")
+        play.target = self
+        play.isEnabled = SystemIntegration.shared.installedAppURL != nil
+        menu.autoenablesItems = false
+        menu.addItem(play)
+        menu.addItem(.separator())
+        for section in SidebarSection.tabs {
+            let item = NSMenuItem(title: "Open \(section.tabTitle)", action: #selector(openSection(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = section.rawValue
+            menu.addItem(item)
+        }
+        return menu
+    }
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundColor(.white.opacity(isEnabled ? 1 : 0.7))
-            .padding(.horizontal, large ? 16 : 12)
-            .padding(.vertical, large ? 10 : 8)
-            .background(
-                RoundedRectangle(cornerRadius: large ? 12 : 10, style: .continuous)
-                    .fill(
-                        (tint ?? Color.accentColor).opacity(
-                            isEnabled
-                            ? (configuration.isPressed ? 0.72 : 0.9)
-                            : 0.35
-                        )
-                    )
-            )
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    @objc private func playFortnite() {
+        SystemIntegration.shared.playFortnite()
+    }
+
+    @objc private func openSection(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let section = SidebarSection(rawValue: raw) else { return }
+        AppRouter.shared.show(section)
     }
 }
 
@@ -89,10 +92,12 @@ private struct ProminentActionButtonModifier: ViewModifier {
     let large: Bool
     var tint: Color? = nil
 
-    @ViewBuilder
     func body(content: Content) -> some View {
         content
-            .buttonStyle(LegacyProminentButtonStyle(large: large, tint: tint))
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.roundedRectangle)
+            .controlSize(large ? .large : .regular)
+            .tint(tint)
     }
 }
 

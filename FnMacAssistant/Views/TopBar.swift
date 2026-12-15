@@ -26,6 +26,7 @@ struct BrandButton: View {
         }
         .onHover { isHovered = $0 }
         .help("FnMacAssistant")
+        .accessibilityLabel("FnMacAssistant Menu")
     }
 
     private var items: [StyledMenuItem] {
@@ -93,9 +94,12 @@ struct TopBar: View {
                 TopBarIconButton(systemImage: "questionmark.circle", help: SidebarSection.faq.title, isSelected: selection == .faq) {
                     selection = .faq
                 }
-                TopBarIconButton(systemImage: "gearshape", help: SidebarSection.settings.title, isSelected: selection == .settings) {
-                    selection = .settings
+                SettingsLink {
+                    TopBarIconLabel(systemImage: "gearshape", isSelected: false)
                 }
+                .buttonStyle(.plain)
+                .help("Settings")
+                .accessibilityLabel("Settings")
             }
 
             TopTabBar(selection: $selection, showsReleases: showsReleases)
@@ -114,9 +118,7 @@ struct TopBar: View {
                     .gesture(WindowDragGesture())
             }
             .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(Color.white.opacity(0.08))
-                    .frame(height: 1)
+                Divider()
             }
         )
     }
@@ -208,31 +210,45 @@ struct WindowChromeConfigurator: NSViewRepresentable {
     }
 }
 
+private struct TopBarIconLabel: View {
+    let systemImage: String
+    let isSelected: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.body.weight(.medium))
+            .imageScale(.large)
+            .symbolRenderingMode(.hierarchical)
+            .foregroundStyle(isEnabled && (isHovered || isSelected) ? Color.primary : Color.secondary)
+            .frame(width: 28, height: 28)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isSelected ? Color.accentColor.opacity(0.22) : Color.primary.opacity(isHovered && isEnabled ? 0.1 : 0))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .onHover { isHovered = $0 }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.12), value: isHovered)
+    }
+}
+
 private struct TopBarIconButton: View {
     let systemImage: String
     let help: String
     var isSelected = false
     let action: () -> Void
 
-    @State private var isHovered = false
-
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(isHovered || isSelected ? Color.primary : Color.secondary)
-                .frame(width: 28, height: 28)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isSelected ? Color.accentColor.opacity(0.22) : Color.primary.opacity(isHovered ? 0.1 : 0))
-                )
-                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            TopBarIconLabel(systemImage: systemImage, isSelected: isSelected)
         }
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(help)
-        .onHover { isHovered = $0 }
-        .animation(.easeInOut(duration: 0.12), value: isHovered)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -277,7 +293,10 @@ struct TopTabBar: View {
             }
         }
         .padding(3)
+        .background(Color.primary.opacity(0.05), in: Capsule(style: .continuous))
         .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Sections")
     }
 
     private func activity(for section: SidebarSection) -> Bool {
@@ -298,15 +317,17 @@ private struct TopTabItem: View {
     let showsActivity: Bool
     let action: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: section.systemImage)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.callout.weight(.semibold))
+                    .symbolRenderingMode(.hierarchical)
                 Text(section.tabTitle)
-                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                    .font(.body.weight(isSelected ? .semibold : .medium))
                     .lineLimit(1)
                 if showsActivity {
                     Circle()
@@ -322,11 +343,14 @@ private struct TopTabItem: View {
                 Capsule(style: .continuous)
                     .fill(backgroundColor)
             )
-            .animation(.easeInOut(duration: 0.15), value: isHovered)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: isHovered)
         }
         .buttonStyle(.plain)
         .help(section.title)
         .onHover { isHovered = $0 }
+        .accessibilityLabel(section.tabTitle)
+        .accessibilityValue(showsActivity ? "In progress" : "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var backgroundColor: Color {

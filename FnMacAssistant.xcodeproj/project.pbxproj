@@ -20,6 +20,7 @@
 		3008B0012F7E100100647857 /* DataManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008B0002F7E100100647857 /* DataManagementView.swift */; };
 		3050F8D52F58FBF4003AD138 /* FnMac.icon in Resources */ = {isa = PBXBuildFile; fileRef = 3050F8D42F58FBF4003AD138 /* FnMac.icon */; };
 		3057B9B72F33E7C800C9B3E1 /* NotificationHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3057B9B62F33E7C800C9B3E1 /* NotificationHelper.swift */; };
+		A1C0FFEE00000000000000A2 /* SystemIntegration.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE00000000000000A1 /* SystemIntegration.swift */; };
 		307A824E2EC3CBFC0004CD9B /* PatchManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 307A824D2EC3CBFC0004CD9B /* PatchManager.swift */; };
 		307BD8BE2F33D7B100FB5A9C /* FAQView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 307BD8BD2F33D7B100FB5A9C /* FAQView.swift */; };
 		308A54742EC78BFC00D136F6 /* FortniteContainerLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 308A54732EC78BFC00D136F6 /* FortniteContainerLocator.swift */; };
@@ -48,6 +49,7 @@
 		A7E30001000000000000F006 /* ReleaseNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E30001000000000000F005 /* ReleaseNotes.swift */; };
 		A7C1E0F1A2B3C4D5E6F70002 /* StyledMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C1E0F1A2B3C4D5E6F70001 /* StyledMenu.swift */; };
 		F3D38E5FE94A1B0592F14E98 /* TopBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = F31F78A30AB133B9A8E555ED /* TopBar.swift */; };
+		A1C0FFEE00000000000000B2 /* AppCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE00000000000000B1 /* AppCommands.swift */; };
 		F3C3733A7A66F0D87E961D17 /* DownloadTrayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F38E337BDE8DF4C79D75C434 /* DownloadTrayView.swift */; };
 		F3C2CE56556827B8C87FC643 /* TestedIPAs in Resources */ = {isa = PBXBuildFile; fileRef = F3084605F2687913671D1749 /* TestedIPAs */; };
 		F3BAAE981B093AE242D1C49F /* UpdatePublicKey.bin in Resources */ = {isa = PBXBuildFile; fileRef = F3991C61369B4AC610490835 /* UpdatePublicKey.bin */; };
@@ -94,6 +96,7 @@
 		3050F8D42F58FBF4003AD138 /* FnMac.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = FnMac.icon; sourceTree = "<group>"; };
 		3050F8D62F58FBFA003AD138 /* FnMacAssistant.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FnMacAssistant.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3057B9B62F33E7C800C9B3E1 /* NotificationHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationHelper.swift; sourceTree = "<group>"; };
+		A1C0FFEE00000000000000A1 /* SystemIntegration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemIntegration.swift; sourceTree = "<group>"; };
 		307A824D2EC3CBFC0004CD9B /* PatchManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PatchManager.swift; sourceTree = "<group>"; };
 		307BD8BD2F33D7B100FB5A9C /* FAQView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FAQView.swift; sourceTree = "<group>"; };
 		308A54732EC78BFC00D136F6 /* FortniteContainerLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FortniteContainerLocator.swift; sourceTree = "<group>"; };
@@ -122,6 +125,7 @@
 		A7E30001000000000000F005 /* ReleaseNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseNotes.swift; sourceTree = "<group>"; };
 		A7C1E0F1A2B3C4D5E6F70001 /* StyledMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyledMenu.swift; sourceTree = "<group>"; };
 		F31F78A30AB133B9A8E555ED /* TopBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopBar.swift; sourceTree = "<group>"; };
+		A1C0FFEE00000000000000B1 /* AppCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCommands.swift; sourceTree = "<group>"; };
 		F38E337BDE8DF4C79D75C434 /* DownloadTrayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadTrayView.swift; sourceTree = "<group>"; };
 		F3084605F2687913671D1749 /* TestedIPAs */ = {isa = PBXFileReference; lastKnownFileType = folder; path = TestedIPAs; sourceTree = "<group>"; };
 		F3991C61369B4AC610490835 /* UpdatePublicKey.bin */ = {isa = PBXFileReference; lastKnownFileType = file; path = UpdatePublicKey.bin; sourceTree = "<group>"; };
@@ -223,6 +227,7 @@
 				98A0CCDDEEFF000000000008 /* V3SetupView.swift */,
 				31B2C3012F90000100C0A001 /* HomeView.swift */,
 				F31F78A30AB133B9A8E555ED /* TopBar.swift */,
+				A1C0FFEE00000000000000B1 /* AppCommands.swift */,
 				A7C1E0F1A2B3C4D5E6F70001 /* StyledMenu.swift */,
 				A7E30001000000000000F003 /* ReleasesView.swift */,
 				F38E337BDE8DF4C79D75C434 /* DownloadTrayView.swift */,
@@ -254,6 +259,7 @@
 				308A54732EC78BFC00D136F6 /* FortniteContainerLocator.swift */,
 				307A824D2EC3CBFC0004CD9B /* PatchManager.swift */,
 				3057B9B62F33E7C800C9B3E1 /* NotificationHelper.swift */,
+				A1C0FFEE00000000000000A1 /* SystemIntegration.swift */,
 				3008A9202EBD309200647857 /* FileHelper.swift */,
 				A1F3E0000000000000000002 /* FeedbackLink.swift */,
 				3008A91A2EBD303300647857 /* DownloadManager.swift */,
@@ -421,6 +427,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				3057B9B72F33E7C800C9B3E1 /* NotificationHelper.swift in Sources */,
+				A1C0FFEE00000000000000A2 /* SystemIntegration.swift in Sources */,
 				3008B0012F7E100100647857 /* DataManagementView.swift in Sources */,
 				3008A92B2EBD8B6500647857 /* FortniteCatalogRelease.swift in Sources */,
 				3008A9292EBD8B5400647857 /* IPASource.swift in Sources */,
@@ -463,6 +470,7 @@
 				F38F8933316339084EC09740 /* FortniteInstallKind.swift in Sources */,
 				F3585385FE9F466339F54A48 /* InstallerService.swift in Sources */,
 				F3D38E5FE94A1B0592F14E98 /* TopBar.swift in Sources */,
+				A1C0FFEE00000000000000B2 /* AppCommands.swift in Sources */,
 				A7C1E0F1A2B3C4D5E6F70002 /* StyledMenu.swift in Sources */,
 				A7E30001000000000000F006 /* ReleaseNotes.swift in Sources */,
 				A7E30001000000000000F004 /* ReleasesView.swift in Sources */,

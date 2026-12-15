@@ -5,10 +5,16 @@
 //  Created by Isacucho on 06/11/25.
 //
 
+import Combine
 import SwiftUI
 
 struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var router = AppRouter.shared
+    @State private var dropTargeted = false
     @State private var selection: SidebarSection = .home
     @AppStorage("startupSidebarSection") private var startupSidebarSectionRaw = SidebarSection.home.rawValue
     @State private var backStack: [SidebarSection] = []
@@ -54,20 +60,25 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [
-                    colorScheme == .dark
-                    ? Color.black.opacity(0.16)
-                    : Color.white.opacity(0.42),
-                    colorScheme == .dark
-                    ? Color.black.opacity(0.06)
-                    : Color.white.opacity(0.22)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .blur(radius: 12)
-            .ignoresSafeArea()
+            if reduceTransparency || colorSchemeContrast == .increased {
+                Color(nsColor: .windowBackgroundColor)
+                    .ignoresSafeArea()
+            } else {
+                LinearGradient(
+                    colors: [
+                        colorScheme == .dark
+                        ? Color.black.opacity(0.16)
+                        : Color.white.opacity(0.42),
+                        colorScheme == .dark
+                        ? Color.black.opacity(0.06)
+                        : Color.white.opacity(0.22)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .blur(radius: 12)
+                .ignoresSafeArea()
+            }
 
             VStack(spacing: 0) {
                 TopBar(
@@ -101,10 +112,31 @@ struct ContentView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: selection)
 
                 DownloadTrayView()
             }
             .ignoresSafeArea(.container, edges: .top)
+
+            if dropTargeted {
+                IPADropHighlight(title: "Drop to install this IPA")
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first(where: { $0.isFileURL && $0.pathExtension.lowercased() == "ipa" }),
+                  SystemIntegration.shared.installIPA(at: url) else { return false }
+            selection = .downloads
+            return true
+        } isTargeted: { targeted in
+            if reduceMotion {
+                dropTargeted = targeted
+            } else {
+                withAnimation(.easeOut(duration: 0.15)) { dropTargeted = targeted }
+            }
+        }
+        .onReceive(router.$request.compactMap { $0 }) { section in
+            router.request = nil
+            selection = section
         }
         .onChange(of: selection) { oldValue, _ in
             if isTraversingHistory {
@@ -778,7 +810,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     }
 
     var isStartupSelectable: Bool {
-        self != .releases
+        self != .releases && self != .settings
     }
 
     var title: String {

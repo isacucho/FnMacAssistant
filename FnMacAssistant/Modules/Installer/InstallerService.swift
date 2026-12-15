@@ -282,7 +282,6 @@ final class InstallerService: ObservableObject {
                 switch result {
                 case .success(let installation):
                     self.lastResult = "Installed at \(installation.app.path)" + (installation.experimental ? ". Experimental build: compatibility has not been validated." : ".")
-                    if UserDefaults.standard.object(forKey: "notificationsEnabled") as? Bool ?? true { NotificationHelper.shared.post(title: "Fortnite installed", body: "Fortnite.app is ready to play.") }
                 case .failure(let error):
                     self.lastError = error.localizedDescription
                 }

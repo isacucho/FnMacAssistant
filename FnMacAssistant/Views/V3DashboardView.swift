@@ -13,6 +13,7 @@ struct V3DashboardView: View {
     @State private var pinnedVersion: String?
     @State private var message: String?
     @State private var archiveBusy = false
+    @State private var dropTargeted = false
     @StateObject private var tweaks = V3TweakSelection()
 
     var body: some View {
@@ -56,6 +57,17 @@ struct V3DashboardView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshInstalledVersion() }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !archiveBusy, setup.installationTask == nil,
+                  let url = urls.first(where: { $0.isFileURL && $0.pathExtension.lowercased() == "ipa" }) else { return false }
+            inspectIPA(url)
+            return true
+        } isTargeted: { dropTargeted = $0 }
+        .overlay {
+            if dropTargeted {
+                IPADropHighlight(title: "Drop to use this IPA")
+            }
         }
     }
 
@@ -551,6 +563,10 @@ struct V3DashboardView: View {
         panel.allowedContentTypes = [UTType(filenameExtension: "ipa") ?? .zip]
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        inspectIPA(url)
+    }
+
+    private func inspectIPA(_ url: URL) {
         archiveBusy = true
         Task {
             defer { archiveBusy = false }
