@@ -24,6 +24,31 @@ nonisolated struct Installation {
     var backup:URL?
 }
 
+nonisolated enum SigningMetadata {
+    static func clean(_ root: URL) throws {
+        func cleanItem(_ item: URL) throws {
+            var info = stat()
+            guard lstat(item.path, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            let type = info.st_mode & S_IFMT
+            guard type == S_IFDIR || (type == S_IFREG && info.st_nlink == 1) else { return }
+            for key in ["com.apple.FinderInfo", "com.apple.ResourceFork"] {
+                if getxattr(item.path, key, nil, 0, 0, XATTR_NOFOLLOW) < 0 && errno == ENOATTR { continue }
+                if removexattr(item.path, key, XATTR_NOFOLLOW) != 0 && errno != ENOATTR {
+                    throw InstallError(message: "Could not remove \(key) from \(item.lastPathComponent): \(String(cString: strerror(errno)))")
+                }
+            }
+        }
+        try cleanItem(root)
+        var failure: Error?
+        guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [], errorHandler: { _, error in
+            failure = error
+            return false
+        }) else { throw InstallError(message: "Cannot read staged application metadata.") }
+        for case let file as URL in files { try cleanItem(file) }
+        if let failure { throw failure }
+    }
+}
+
 nonisolated enum Installer {
     static let fm = FileManager.default
 
@@ -207,6 +232,7 @@ nonisolated enum Installer {
         guard fm.fileExists(atPath: template.path) else { throw InstallError(message: "The bundled application template is missing. Re-extract the installer ZIP.") }
         let app = folder.appendingPathComponent("Fortnite.app")
         try fm.copyItem(at: template, to: app)
+        try SigningMetadata.clean(app)
         let embedded = app.appendingPathComponent("Contents/Resources/Fortnite.app")
         try fm.moveItem(at: game, to: embedded)
         let entitlementFile = scratch.appendingPathComponent("launcher-entitlements.plist")
@@ -442,7 +468,7 @@ nonisolated enum Compatibility {
         }
         try bypass.data.write(to:target,options:.atomic)
         try fm.setAttributes([.posixPermissions:0o755],ofItemAtPath:target.path)
-        let redundant = ["FnMacBypass-V44.10.2.dylib", bypass.name].filter { $0 != bypassLinkedName }
+        let redundant = ["FnMacBypass-V44.10.2.dylib", "FnMacBypass-V44.12.0.dylib", bypass.name].filter { $0 != bypassLinkedName }
         let extras = try fm.contentsOfDirectory(at:frameworks,includingPropertiesForKeys:nil).filter { redundant.contains($0.lastPathComponent) }
         guard !extras.isEmpty else { return }
         for file in extras {
@@ -551,7 +577,7 @@ nonisolated enum Compatibility {
         }
         var binaries = [URL]()
         var bundles = [URL]()
-        var report = ["FnMacInstaller 2.1.9 — compatibility preparation", "Original IPA preserved. This copy uses local ad-hoc signing without an Apple ID.", "Compatibility adapters: memory estimate, landscape window, playback audio and UDP socket binding."]
+        var report = ["FnMacInstaller 2.2.1 — compatibility preparation", "Original IPA preserved. This copy uses local ad-hoc signing without an Apple ID.", "Compatibility adapters: memory estimate, landscape window, playback audio and UDP socket binding."]
         for case let item as URL in iterator {
             if ["app","appex","framework"].contains(item.pathExtension) { bundles.append(item) }
             guard (try item.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile == true else { continue }
@@ -620,6 +646,7 @@ nonisolated enum Compatibility {
             let result = try Installer.command("/usr/bin/codesign",args,log: scratch.appendingPathComponent("signing.log"))
             guard result.status == 0 else { throw fail("Local signing failed for " + path.lastPathComponent + ":\n" + result.log) }
         }
+        try SigningMetadata.clean(app)
         for binary in binaries { try sign(binary) }
         for bundle in bundles.sorted(by: { $0.pathComponents.count > $1.pathComponents.count }) { try sign(bundle) }
         report.append("Local entitlements: sandbox, network.client, network.server and disable-library-validation. No restricted iOS memory entitlements are added.")
