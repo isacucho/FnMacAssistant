@@ -14,6 +14,7 @@ struct V3DashboardView: View {
     @State private var message: String?
     @State private var archiveBusy = false
     @State private var dropTargeted = false
+    @State private var needsUnfairPlaySetup = false
     @StateObject private var tweaks = V3TweakSelection()
 
     var body: some View {
@@ -229,6 +230,13 @@ struct V3DashboardView: View {
             } else {
                 if let message = message ?? setup.installationStatus {
                     Text(message).font(.callout).foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+                if needsUnfairPlaySetup, setup.enrollmentPresence != .found {
+                    Button("Finish UnfairPlay Setup…", systemImage: "lock.shield") {
+                        setupStep = .compatibility
+                        showingSetup = true
+                    }
                 }
                 if setup.method != nil, let reason = installUnavailableReason, reason != (message ?? setup.installationStatus) {
                     if setup.checkingRelease && reason == releaseLoadingMessage {
@@ -377,7 +385,7 @@ struct V3DashboardView: View {
             } catch is CancellationError {
                 setup.installationStatus = "Tweak update canceled."
             } catch {
-                setup.installationStatus = error.localizedDescription
+                await reportInstallFailure(error)
             }
         }
     }
@@ -386,8 +394,17 @@ struct V3DashboardView: View {
         Dictionary(uniqueKeysWithValues: selection.filter { $0.kind.runsScript }.map { ($0.id, $0.sha256.lowercased()) })
     }
 
+    private func reportInstallFailure(_ error: Error) async {
+        if case V3IPAExport.Failure.notEnrolled = error {
+            needsUnfairPlaySetup = true
+            await setup.refreshEnrollment()
+        }
+        setup.installationStatus = error.localizedDescription
+    }
+
     private func startInstall() {
         guard canInstall, setup.installationTask == nil else { return }
+        needsUnfairPlaySetup = false
         if setup.method == .exportIPA {
             startExport()
             return
@@ -488,7 +505,7 @@ struct V3DashboardView: View {
             } catch is CancellationError {
                 setup.installationStatus = "Installation canceled."
             } catch {
-                setup.installationStatus = error.localizedDescription
+                await reportInstallFailure(error)
             }
         }
     }
@@ -553,7 +570,7 @@ struct V3DashboardView: View {
             } catch is CancellationError {
                 setup.installationStatus = "Export canceled."
             } catch {
-                setup.installationStatus = error.localizedDescription
+                await reportInstallFailure(error)
             }
         }
     }

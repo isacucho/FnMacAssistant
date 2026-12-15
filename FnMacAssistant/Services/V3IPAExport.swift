@@ -4,7 +4,8 @@ import Foundation
 enum V3IPAExport {
     enum Failure: LocalizedError {
         case invalidTool(String)
-        case toolFailed(String)
+        case toolFailed(String, detail: String? = nil)
+        case notEnrolled(hostNote: String? = nil)
         case timeout(String)
         case invalidDestination
         case destinationChanged
@@ -15,8 +16,18 @@ enum V3IPAExport {
             switch self {
             case .invalidTool(let name):
                 "Select an executable \(name) binary."
-            case .toolFailed(let name):
-                "\(name) couldn’t prepare this IPA. Check the tool and the source archive."
+            case .toolFailed(let name, let detail):
+                if let detail, !detail.isEmpty {
+                    "\(name) couldn’t prepare this IPA: \(detail) Details are in the Tool Console."
+                } else {
+                    "\(name) couldn’t prepare this IPA. See the Tool Console for the tool’s output."
+                }
+            case .notEnrolled(let hostNote):
+                if let hostNote {
+                    "UnfairPlay is installed but not enrolled on this Mac, so it can’t decrypt App Store IPAs. Finish UnfairPlay Setup to enroll. \(hostNote)"
+                } else {
+                    "UnfairPlay is installed but not enrolled on this Mac, so it can’t decrypt App Store IPAs. Finish UnfairPlay Setup to enroll."
+                }
             case .timeout(let name):
                 "\(name) took too long to finish."
             case .invalidDestination:
@@ -73,11 +84,22 @@ enum V3IPAExport {
         defer {
             if directTemporaryOutput && !completed { try? files.removeItem(at: decryptOutput) }
         }
+        try await V3UnfairPlayReadiness.requireEnrollment(unfairPlay, in: directory)
         let report = directory.appendingPathComponent("UnfairPlay.json")
-        let decryption = try await runData(unfairPlay, name: "UnfairPlay", arguments: [
-            "decrypt", "--input", source.path, "--output", decryptOutput.path,
-            "--report", report.path, "--strip-account-data"
-        ], in: directory, captureLimit: 1024 * 1024)
+        let decryption: Data
+        do {
+            decryption = try await runData(unfairPlay, name: "UnfairPlay", arguments: [
+                "decrypt", "--input", source.path, "--output", decryptOutput.path,
+                "--report", report.path, "--strip-account-data"
+            ], in: directory, captureLimit: 1024 * 1024)
+        } catch Failure.toolFailed(let name, let detail) {
+            if detail?.contains("no saved enrollment models") == true {
+                throw Failure.notEnrolled(hostNote: await V3UnfairPlayReadiness.hostNote(unfairPlay, in: directory))
+            }
+            let note = await V3UnfairPlayReadiness.hostNote(unfairPlay, in: directory)
+            let combined = [detail, note].compactMap { $0 }.joined(separator: " ")
+            throw Failure.toolFailed(name, detail: combined.isEmpty ? nil : combined)
+        }
         guard let result = try? JSONDecoder().decode(DecryptionResult.self, from: decryption),
               result.accountDataStripped, result.encryptedImages > 0 else { throw Failure.invalidArchive }
 
@@ -368,7 +390,12 @@ enum V3IPAExport {
             process.environment?["UNFAIRPLAY_MODEL_DIR"] = modelDirectory
         }
         process.standardInput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
+        let errorTail = logOutput ? nil : StandardErrorTail()
+        if let errorTail {
+            process.standardError = errorTail.pipe
+        } else {
+            process.standardError = FileHandle.nullDevice
+        }
 
         let stdout = outputURL ?? directory.appendingPathComponent(UUID().uuidString)
         guard files.createFile(atPath: stdout.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
@@ -378,7 +405,13 @@ enum V3IPAExport {
         process.standardOutput = captureLimit > 0 || outputURL != nil ? writer : FileHandle.nullDevice
         defer { try? writer.close() }
 
-        try process.runLogged(name, logOutput ? "Apply binary patch" : "Run export step", captureStages: logOutput)
+        do {
+            try process.runLogged(name, logOutput ? "Apply binary patch" : "Run export step", captureStages: logOutput)
+        } catch {
+            errorTail?.close()
+            throw error
+        }
+        errorTail?.start()
         defer {
             if process.isRunning {
                 kill(process.processIdentifier, SIGKILL)
@@ -393,9 +426,71 @@ enum V3IPAExport {
             if captureLimit > 0, try writer.offset() > UInt64(captureLimit) { throw Failure.invalidArchive }
             try await Task.sleep(for: .milliseconds(50))
         }
-        guard process.terminationStatus == 0 else { throw Failure.toolFailed(name) }
+        let errorLines = errorTail?.finish() ?? []
+        guard process.terminationStatus == 0 else {
+            errorLines.suffix(12).forEach { ToolConsole.log(name, "stderr · \($0)", failed: true) }
+            throw Failure.toolFailed(name, detail: errorLines.last.map { String($0.prefix(300)) })
+        }
         guard captureLimit > 0 else { return Data() }
         guard try writer.offset() <= UInt64(captureLimit) else { throw Failure.invalidArchive }
         return try Data(contentsOf: stdout)
+    }
+}
+
+final class StandardErrorTail: @unchecked Sendable {
+    static let limit = 16 * 1024
+    let pipe = Pipe()
+    private let lock = NSLock()
+    private let done = DispatchSemaphore(value: 0)
+    private var buffer = Data()
+    private var truncated = false
+
+    func start() {
+        let reader = pipe.fileHandleForReading
+        DispatchQueue.global(qos: .utility).async { [self] in
+            while true {
+                let chunk = reader.availableData
+                if chunk.isEmpty { break }
+                lock.lock()
+                buffer.append(chunk)
+                if buffer.count > Self.limit {
+                    buffer.removeFirst(buffer.count - Self.limit)
+                    truncated = true
+                }
+                lock.unlock()
+            }
+            done.signal()
+        }
+    }
+
+    func close() {
+        try? pipe.fileHandleForWriting.close()
+        try? pipe.fileHandleForReading.close()
+    }
+
+    func finish() -> [String] {
+        _ = done.wait(timeout: .now() + 2)
+        lock.lock()
+        let data = buffer
+        let partial = truncated
+        lock.unlock()
+        var lines = String(decoding: data, as: UTF8.self)
+            .split(whereSeparator: \.isNewline)
+            .map { Self.redact(String($0)).trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        if partial, !lines.isEmpty { lines.removeFirst() }
+        return lines
+    }
+
+    static func redact(_ line: String) -> String {
+        var result = line.replacingOccurrences(of: #"\x1B\[[0-?]*[ -/]*[@-~]"#, with: "", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#,
+                                             with: "<redacted>", options: .regularExpression)
+        result = result.replacingOccurrences(
+            of: #"(?i)\b(apple ?id|dsid|dsPersonId|account|user(name)?|password|token|purchaser)\b(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|\S+)"#,
+            with: "$1$3<redacted>", options: .regularExpression)
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        result = result.replacingOccurrences(of: home, with: "~")
+        return String(result.prefix(1024))
     }
 }

@@ -243,3 +243,89 @@ enum V3UnfairPlaySetup {
         return result
     }
 }
+
+enum V3UnfairPlayReadiness {
+    private struct Doctor: Decodable {
+        struct Host: Decodable {
+            struct Support: Decodable {
+                let status: String?
+                let endToEndDecryption: Bool?
+
+                enum CodingKeys: String, CodingKey {
+                    case status
+                    case endToEndDecryption = "end_to_end_decryption"
+                }
+            }
+
+            let productVersion: String?
+            let buildVersion: String?
+            let enrollmentSupport: Support?
+
+            enum CodingKeys: String, CodingKey {
+                case productVersion = "product_version"
+                case buildVersion = "build_version"
+                case enrollmentSupport = "enrollment_support"
+            }
+        }
+
+        let schema: String?
+        let host: Host?
+    }
+
+    enum Enrollment: Sendable {
+        case found, missing, unknown
+    }
+
+    nonisolated static var modelDirectory: URL {
+        if let custom = ProcessInfo.processInfo.environment["UNFAIRPLAY_MODEL_DIR"], custom.hasPrefix("/") {
+            return URL(fileURLWithPath: custom, isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appending(path: "Library/Application Support/unfairplay/models", directoryHint: .isDirectory)
+    }
+
+    nonisolated static func savedEnrollment() -> Enrollment {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
+        do {
+            let entries = try FileManager.default.contentsOfDirectory(
+                at: modelDirectory, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
+            let models = entries.filter { entry in
+                guard entry.pathExtension.lowercased() == "bin",
+                      let values = try? entry.resourceValues(forKeys: Set(keys)) else { return false }
+                return values.isRegularFile == true && values.isSymbolicLink == false
+            }
+            return models.isEmpty ? .missing : .found
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return .missing
+        } catch {
+            return .unknown
+        }
+    }
+
+    static func hostNote(_ tool: URL, in directory: URL) async -> String? {
+        guard let data = try? await V3IPAExport.runData(tool, name: "UnfairPlay doctor", arguments: ["doctor"],
+                                                        in: directory, captureLimit: 256 * 1024,
+                                                        timeout: .seconds(20)),
+              let doctor = try? JSONDecoder().decode(Doctor.self, from: data),
+              doctor.schema?.hasPrefix("unfairplay-doctor") == true,
+              let host = doctor.host, let support = host.enrollmentSupport else { return nil }
+        let status = support.status ?? ""
+        let validated = support.endToEndDecryption ?? true
+        guard !validated || ["unsupported", "validation-required"].contains(where: { status.contains($0) }) else {
+            return nil
+        }
+        let version = [host.productVersion, host.buildVersion.map { "(\($0))" }]
+            .compactMap { $0 }.joined(separator: " ")
+        let system = version.isEmpty ? "this macOS build" : "macOS \(version)"
+        let label = status.isEmpty ? "not validated" : status
+        return "UnfairPlay reports \(system) as “\(label)”: end-to-end decryption isn’t validated on this build, so enrollment or decryption may fail until UnfairPlay supports it."
+    }
+
+    static func requireEnrollment(_ tool: URL, in directory: URL) async throws {
+        guard savedEnrollment() == .missing else { return }
+        ToolConsole.log("UnfairPlay", "No saved enrollment model in UnfairPlay’s models folder", failed: true)
+        let note = await hostNote(tool, in: directory)
+        if let note { ToolConsole.log("UnfairPlay", note, failed: true) }
+        throw V3IPAExport.Failure.notEnrolled(hostNote: note)
+    }
+}
