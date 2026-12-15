@@ -22,7 +22,7 @@ struct ContentView: View {
     @State private var didHandlePrereleaseSheet = false
     @State private var didHandleReleaseNotesSheet = false
     @ObservedObject private var releaseChecker = AppReleaseChecker.shared
-    @ObservedObject private var fallGuys = FallGuysInstaller.shared
+    @ObservedObject private var installer = InstallerService.shared
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
     @ObservedObject private var dataManager = DataManagementManager.shared
     @ObservedObject private var patchManager = PatchManager.shared
@@ -84,8 +84,6 @@ struct ContentView: View {
                     switch selection {
                     case .home:
                         HomeView(selection: $selection)
-                    case .library:
-                        LibraryView(selection: $selection)
                     case .downloads:
                         DownloadsView(downloadManager: DownloadManager.shared)
                     case .dashboard:
@@ -307,13 +305,22 @@ struct ContentView: View {
         .onChange(of: showStartupAmbiguousContainerSheet) { _, isShown in
             if !isShown { queueNextStartupSheet() }
         }
-        .onChange(of: fallGuys.setupRequest) { _, request in
-            guard request != nil else { return }
-            fallGuys.setupRequest = nil
-            guard !showingV3Setup, startupSheet == nil else { return }
-            v3SetupStep = .method
-            v3SetupMethod = .sideloading
-            showingV3Setup = true
+        .alert("Replace Fortnite?", isPresented: Binding(
+            get: { installer.pendingReplacement != nil },
+            set: { if !$0 && installer.pendingReplacement != nil { installer.cancelReplacement() } }
+        )) {
+            Button("Replace") { installer.confirmReplacement() }
+            Button("Cancel", role: .cancel) { installer.cancelReplacement() }
+        } message: {
+            Text("Fortnite is already installed at \(installer.pendingReplacement?.target.path ?? "/Applications/Fortnite.app"). Replace it with this version? Your game data and settings are kept. You may need to sign in again.")
+        }
+        .alert("Fortnite Couldn’t Be Installed", isPresented: Binding(
+            get: { installer.lastError != nil },
+            set: { if !$0 { installer.lastError = nil } }
+        )) {
+            Button("OK", role: .cancel) { installer.lastError = nil }
+        } message: {
+            Text(installer.lastError ?? "")
         }
     }
 
@@ -754,7 +761,6 @@ struct ContentView: View {
 
 enum SidebarSection: String, CaseIterable, Identifiable {
     case home
-    case library
     case downloads
     case dashboard
     case patch
@@ -763,7 +769,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case faq
     case settings
 
-    static let tabs: [SidebarSection] = [.home, .library, .dashboard, .dataManagement]
+    static let tabs: [SidebarSection] = [.home, .downloads, .dashboard, .dataManagement]
 
     var id: String { rawValue }
 
@@ -779,10 +785,8 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .home:
             return "Home"
-        case .library:
-            return "Library"
         case .downloads:
-            return "IPA Downloads"
+            return "Versions"
         case .dashboard:
             return "Dashboard"
         case .patch:
@@ -811,12 +815,10 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .home:
             return "house.fill"
-        case .library:
-            return "square.grid.2x2.fill"
         case .releases:
             return "list.bullet.rectangle.portrait.fill"
         case .downloads:
-            return "arrow.down.circle.fill"
+            return "shippingbox.fill"
         case .dashboard:
             return "square.stack.3d.up.fill"
         case .patch:

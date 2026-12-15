@@ -44,7 +44,6 @@
 		F31275D2E72D8F0E8DA558F4 /* Options.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3E385CEBED527D07568F1F4 /* Options.swift */; };
 		F38F8933316339084EC09740 /* FortniteInstallKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3CD8723CEFF5EE4EDBD7279 /* FortniteInstallKind.swift */; };
 		F3585385FE9F466339F54A48 /* InstallerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F91E6BF0BE5B1D576E11EB /* InstallerService.swift */; };
-		A7E30001000000000000F002 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E30001000000000000F001 /* LibraryView.swift */; };
 		A7E30001000000000000F004 /* ReleasesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E30001000000000000F003 /* ReleasesView.swift */; };
 		A7E30001000000000000F006 /* ReleaseNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E30001000000000000F005 /* ReleaseNotes.swift */; };
 		A7C1E0F1A2B3C4D5E6F70002 /* StyledMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C1E0F1A2B3C4D5E6F70001 /* StyledMenu.swift */; };
@@ -119,7 +118,6 @@
 		F3E385CEBED527D07568F1F4 /* Options.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Options.swift; sourceTree = "<group>"; };
 		F3CD8723CEFF5EE4EDBD7279 /* FortniteInstallKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FortniteInstallKind.swift; sourceTree = "<group>"; };
 		F3F91E6BF0BE5B1D576E11EB /* InstallerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallerService.swift; sourceTree = "<group>"; };
-		A7E30001000000000000F001 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		A7E30001000000000000F003 /* ReleasesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleasesView.swift; sourceTree = "<group>"; };
 		A7E30001000000000000F005 /* ReleaseNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseNotes.swift; sourceTree = "<group>"; };
 		A7C1E0F1A2B3C4D5E6F70001 /* StyledMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyledMenu.swift; sourceTree = "<group>"; };
@@ -227,7 +225,6 @@
 				F31F78A30AB133B9A8E555ED /* TopBar.swift */,
 				A7C1E0F1A2B3C4D5E6F70001 /* StyledMenu.swift */,
 				A7E30001000000000000F003 /* ReleasesView.swift */,
-				A7E30001000000000000F001 /* LibraryView.swift */,
 				F38E337BDE8DF4C79D75C434 /* DownloadTrayView.swift */,
 				3008A9242EBD825300647857 /* DownloadsView.swift */,
 				3008A91E2EBD308200647857 /* DownloadRowView.swift */,
@@ -469,7 +466,6 @@
 				A7C1E0F1A2B3C4D5E6F70002 /* StyledMenu.swift in Sources */,
 				A7E30001000000000000F006 /* ReleaseNotes.swift in Sources */,
 				A7E30001000000000000F004 /* ReleasesView.swift in Sources */,
-				A7E30001000000000000F002 /* LibraryView.swift in Sources */,
 				F3C3733A7A66F0D87E961D17 /* DownloadTrayView.swift in Sources */,
 				3008A91F2EBD308A00647857 /* DownloadRowView.swift in Sources */,
 				3008A9252EBD825900647857 /* DownloadsView.swift in Sources */,

@@ -9,529 +9,457 @@ import SwiftUI
 import AppKit
 import Foundation
 
-struct DownloadsView: View {
-    @ObservedObject var downloadManager = DownloadManager.shared
-    @ObservedObject private var installerService = InstallerService.shared
-    @ObservedObject private var fallGuysInstaller = FallGuysInstaller.shared
-    @StateObject private var ipaFetcher = IPAFetcher.shared
-
-    @State private var shownVersion: String? = nil
-    @State private var showCancelPrompt = false
-    private let ipaPickerWidth: CGFloat = 340
-    @State private var showStorageAlert = false
-    @State private var storageAlertMessage = ""
-    @State private var showDownloadFolderAccessAlert = false
-    @State private var didAutoScrollToDownload = false
-    private let downloadSpacerID = "DOWNLOAD_SPACER"
-
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            ScrollView {
-                ScrollViewReader { proxy in
-                    VStack(alignment: .leading, spacing: 18) {
-                        headerSection
-                        catalogCard
-                        notesCard
-
-                        if hasActiveDownload {
-                            Spacer()
-                                .frame(height: downloadBubbleHeight + 24)
-                                .id(downloadSpacerID)
-                        }
-                    }
-                    .padding(24)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .onAppear {
-                        Task { await refreshIPAs() }
-                    }
-                    .onChange(of: hasActiveDownload) { _, active in
-                        guard active else {
-                            didAutoScrollToDownload = false
-                            return
-                        }
-                        if !didAutoScrollToDownload {
-                            DispatchQueue.main.async {
-                                withAnimation(.easeOut(duration: 0.35)) {
-                                    proxy.scrollTo(downloadSpacerID, anchor: .bottom)
-                                }
-                            }
-                            didAutoScrollToDownload = true
-                        }
-                    }
-                }
-            }
-
-        }
-        .alert("Replace Current Download?", isPresented: $showCancelPrompt) {
-            Button("Cancel Current & Download", role: .destructive) {
-                downloadManager.cancelCurrentDownload()
-                if let ipa = ipaFetcher.selectedIPA,
-                   let url = URL(string: ipa.download_url) {
-                    downloadManager.startDownload(from: url)
-                }
-            }
-            Button("Keep Current", role: .cancel) {}
-        } message: {
-            Text("Starting a new download will cancel the current one.")
-        }
-        .alert("Not Enough Storage", isPresented: $showStorageAlert) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(storageAlertMessage)
-        }
-        .alert("Re-select Download Folder", isPresented: $showDownloadFolderAccessAlert) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("This download folder needs to be selected again so FnMacAssistant can access it. Open Settings, choose the folder again, then retry the download.")
-        }
+extension IPAEntry {
+    var versionTitle: String {
+        gameVersion.map { "Fortnite \($0)" } ?? displayName
     }
 
-    private var headerSection: some View {
-        HStack(alignment: .center, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.accentColor, Color.purple],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 40, height: 40)
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(.white)
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("IPA Downloads")
-                    .font(.title2.weight(.bold))
-                Text(ipaFetcher.isLoading ? "Loading releases…" : "Pick a Fortnite IPA and download it to your Mac.")
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-            }
-
-            Spacer()
-
-            Button {
-                Task { await refreshIPAs() }
-            } label: {
-                Label("Refresh", systemImage: "arrow.clockwise")
-            }
-            .buttonStyle(.bordered)
-            .disabled(ipaFetcher.isLoading)
-        }
-    }
-
-    private var catalogCard: some View {
-        card {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    cardIcon("shippingbox.fill", color: .accentColor)
-                    Text("Catalog")
-                        .font(.system(size: 16, weight: .semibold))
-                    Spacer()
-                    HStack(spacing: 6) {
-                        Text("Latest")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.secondary)
-                        if ipaFetcher.isLoading {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Text(shownVersion ?? "N/A")
-                                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(Capsule(style: .continuous).fill(Color.accentColor.opacity(0.14)))
-                                .overlay(Capsule(style: .continuous).stroke(Color.accentColor.opacity(0.35), lineWidth: 1))
-                        }
-                    }
-                }
-
-                HStack(spacing: 10) {
-                    Text("Select IPA")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-
-                    if ipaFetcher.isLoading {
-                        Text("Loading…")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(.secondary)
-                            .frame(width: ipaPickerWidth, alignment: .leading)
-                    } else {
-                        StyledMenu(
-                            title: ipaFetcher.selectedIPA?.name ?? "No IPA available",
-                            systemImage: "doc.zipper",
-                            minWidth: ipaPickerWidth,
-                            items: ipaMenuItems
-                        )
-                        .frame(width: ipaPickerWidth, alignment: .leading)
-                        .disabled(ipaFetcher.availableIPAs.isEmpty)
-                    }
-
-                    Spacer()
-                }
-
-                if let pathLabel = downloadPathLabel {
-                    HStack(spacing: 6) {
-                        Image(systemName: "folder")
-                            .font(.system(size: 11))
-                        Text("Current download path: \(pathLabel)")
-                            .font(.system(size: 12))
-                            .textSelection(.enabled)
-                    }
-                    .foregroundColor(.secondary)
-                }
-            }
-        }
-    }
-
-    private var ipaMenuItems: [StyledMenuItem] {
-        ipaFetcher.availableIPAs.map { ipa in
-            StyledMenuItem(
-                id: ipa.id,
-                title: ipa.name,
-                isSelected: ipaFetcher.selectedIPA == ipa
-            ) {
-                ipaFetcher.selectedIPA = ipa
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var notesCard: some View {
-        if let ipa = ipaFetcher.selectedIPA {
-            card {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 10) {
-                        cardIcon("doc.text.fill", color: .purple)
-                        Text(ipa.name)
-                            .font(.system(size: 16, weight: .semibold))
-                            .lineLimit(1)
-                        Spacer()
-                    }
-
-                    ScrollView {
-                        Text(ipaDescription(for: ipa))
-                            .font(.system(size: 13))
-                            .foregroundColor(.primary)
-                            .lineSpacing(4)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.trailing, 6)
-                    }
-                    .scrollIndicators(.visible)
-                    .frame(maxHeight: 220)
-
-                    HStack(spacing: 10) {
-                        Button {
-                            Task { await handleDownloadRequest(for: ipa) }
-                        } label: {
-                            Label("Download", systemImage: "arrow.down.circle.fill")
-                                .font(.system(size: 15, weight: .bold))
-                                .lineLimit(1)
-                                .frame(minWidth: 150)
-                        }
-                        .prominentActionButton(large: true)
-
-                        Spacer()
-                    }
-                }
-            }
+    var variant: String {
+        let lower = name.lowercased()
+        if lower.contains("tweak") { return "Tweak" }
+        if lower.contains("clean") { return "Clean" }
+        var suffix = String(name.dropLast(4))
+        if let range = suffix.range(of: "[0-9]+(?:\\.[0-9]+)+", options: .regularExpression) {
+            suffix = String(suffix[range.upperBound...])
         } else {
-            card {
-                HStack(spacing: 10) {
-                    cardIcon("questionmark.folder.fill", color: .secondary)
-                    Text("No IPA selected")
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                }
+            return "Regular"
+        }
+        let label = suffix.trimmingCharacters(in: CharacterSet(charactersIn: "_-+. "))
+            .replacingOccurrences(of: "_", with: " ")
+        return label.isEmpty ? "Regular" : label
+    }
+
+    var variantDetail: String? {
+        switch variant {
+        case "Tweak":
+            return "Includes FnMacTweak: pointer lock with Left Option, 120 FPS option, graphics presets and the P options menu."
+        case "Clean":
+            return "The decrypted IPA with no changes. Useful for debugging; it may show black bars."
+        case "Regular":
+            return "Includes the macOS fullscreen patch and removes the device restriction."
+        default:
+            return nil
+        }
+    }
+}
+
+extension InstallerService {
+    static let selectedVersionKey = "selectedFortniteIPA"
+
+    var recommendedEntry: IPAEntry? {
+        catalog.first(where: { isTested($0) }) ?? catalog.first
+    }
+
+    func selectedEntry(named name: String) -> IPAEntry? {
+        catalog.first(where: { $0.name == name }) ?? recommendedEntry
+    }
+
+    func isInstalled(_ entry: IPAEntry) -> Bool {
+        guard installKind.appURL != nil, let version = entry.gameVersion, let installedVersion else { return false }
+        return version == installedVersion
+    }
+
+    func isNewer(_ entry: IPAEntry) -> Bool {
+        guard let version = entry.gameVersion, let installedVersion else { return false }
+        return version.compare(installedVersion, options: .numeric) == .orderedDescending
+    }
+}
+
+extension DownloadManager {
+    func downloadedFile(for entry: IPAEntry) -> URL? {
+        downloadedFile(named: entry.name) ?? downloadedFile(named: entry.downloadURL.lastPathComponent)
+    }
+}
+
+@MainActor
+enum IPADownloadRequest {
+    enum Outcome {
+        case started
+        case needsReplaceConfirmation
+        case failed(String)
+    }
+
+    static func start(_ entry: IPAEntry, manager: DownloadManager = .shared, replacing: Bool = false) async -> Outcome {
+        if manager.requiresDownloadFolderReauthorization {
+            return .failed("Choose your download folder again in Settings so FnMacAssistant can save the IPA there.")
+        }
+        if let required = await remoteSize(of: entry.downloadURL), required > 0,
+           let available = manager.availableDiskSpaceBytes() {
+            let needed = Int64(ceil(Double(required) * 1.05))
+            if needed > available {
+                return .failed("This version needs \(format(needed)) of free space, but only \(format(available)) is available. Free up some space and try again.")
             }
         }
+        if manager.isActive && !replacing {
+            return .needsReplaceConfirmation
+        }
+        if replacing {
+            manager.cancelCurrentDownload()
+        }
+        manager.startDownload(from: entry.downloadURL, fileName: entry.name)
+        return .started
     }
 
-    private func cardIcon(_ systemImage: String, color: Color) -> some View {
-        ZStack {
-            Circle()
-                .fill(color.opacity(0.16))
-                .frame(width: 24, height: 24)
-            Image(systemName: systemImage)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(color)
-        }
+    private static func remoteSize(of url: URL) async -> Int64? {
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        request.setValue("FnMacAssistant/2.0 (macOS)", forHTTPHeaderField: "User-Agent")
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse,
+              let length = http.value(forHTTPHeaderField: "Content-Length") else { return nil }
+        return Int64(length)
     }
 
-    // MARK: - Helpers
-
-    private func refreshIPAs() async {
-        await ipaFetcher.fetchAvailableIPAs()
-        shownVersion = ipaFetcher.latestReleaseTag ?? "N/A"
-    }
-
-    private func handleDownloadRequest(for ipa: IPAFetcher.IPAInfo) async {
-        guard let url = URL(string: ipa.download_url) else { return }
-
-        if downloadManager.requiresDownloadFolderReauthorization {
-            showDownloadFolderAccessAlert = true
-            return
-        }
-
-        if let requiredBytes = await remoteFileSizeBytes(for: url),
-           requiredBytes > 0,
-           let availableBytes = downloadManager.availableDiskSpaceBytes() {
-            let requiredWithBuffer = applyStorageBuffer(to: Int64(requiredBytes))
-            if requiredWithBuffer > availableBytes {
-                storageAlertMessage = storageMessage(
-                    required: requiredWithBuffer,
-                    available: availableBytes
-                )
-                showStorageAlert = true
-                return
-            }
-        }
-
-        if let active = downloadManager.downloads.first,
-           active.state != .finished {
-            showCancelPrompt = true
-        } else {
-            downloadManager.startDownload(from: url)
-        }
-    }
-
-    private func formatBytes(_ bytes: Int64) -> String {
+    private static func format(_ bytes: Int64) -> String {
         let formatter = ByteCountFormatter()
         formatter.allowedUnits = [.useMB, .useGB]
         formatter.countStyle = .decimal
         return formatter.string(fromByteCount: bytes)
     }
+}
 
-    private var downloadFolderURL: URL? {
-        downloadManager.defaultDownloadFolder ??
-            FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-    }
+struct DownloadsView: View {
+    @ObservedObject var downloadManager = DownloadManager.shared
+    @ObservedObject private var installer = InstallerService.shared
+    @AppStorage(InstallerService.selectedVersionKey) private var selectedName = ""
 
-    private func remoteFileSizeBytes(for url: URL) async -> Int64? {
-        var request = URLRequest(url: url)
-        request.httpMethod = "HEAD"
-        request.setValue("FnMacAssistant/2.0 (macOS)", forHTTPHeaderField: "User-Agent")
+    @State private var pendingReplace: IPAEntry?
+    @State private var errorMessage: String?
 
-        do {
-            let (_, response) = try await URLSession.shared.data(for: request)
-            if let http = response as? HTTPURLResponse,
-               let length = http.value(forHTTPHeaderField: "Content-Length"),
-               let bytes = Int64(length) {
-                return bytes
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                content
+                fileFooter
             }
-        } catch {
-            return nil
+            .padding(24)
+            .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        return nil
+        .onAppear {
+            installer.refreshInstallState()
+            installer.loadCatalog()
+        }
+        .alert("Replace the Current Download?", isPresented: Binding(
+            get: { pendingReplace != nil },
+            set: { if !$0 { pendingReplace = nil } }
+        )) {
+            Button("Replace Download", role: .destructive) {
+                guard let entry = pendingReplace else { return }
+                pendingReplace = nil
+                Task { await request(entry, replacing: true) }
+            }
+            Button("Keep Current", role: .cancel) { pendingReplace = nil }
+        } message: {
+            Text("Only one download runs at a time. Starting this one cancels the download in progress.")
+        }
+        .alert("Download Not Started", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
     }
 
-    private func storageMessage(required: Int64, available: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useMB, .useGB]
-        formatter.countStyle = .decimal
-        let requiredLabel = formatter.string(fromByteCount: required)
-        let availableLabel = formatter.string(fromByteCount: available)
-        return "Required: \(requiredLabel). Available: \(availableLabel). Please free up space and try again."
+    private var headerSubtitle: String {
+        if installer.installKind.appURL != nil, let version = installer.installedVersion {
+            return "Installed: Fortnite \(version). Choose the exact version you want, then download and install it."
+        }
+        return "Choose the exact version you want, then download and install it."
     }
 
-    private func applyStorageBuffer(to bytes: Int64) -> Int64 {
-        Int64(ceil(Double(bytes) * 1.05))
+    private var selected: IPAEntry? {
+        installer.selectedEntry(named: selectedName)
     }
 
-    private var downloadPathLabel: String? {
-        guard let url = downloadFolderURL else { return nil }
-        return url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
-    }
+    private var header: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "shippingbox.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 40, height: 40)
+                .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-    private var hasActiveDownload: Bool {
-        downloadManager.downloads.first != nil
-    }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Fortnite Versions")
+                    .font(.title2.weight(.bold))
+                Text(headerSubtitle)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
 
-    private var downloadBubbleHeight: CGFloat {
-        110
+            Spacer()
+
+            Button {
+                installer.loadCatalog(force: true)
+                installer.refreshTestedBuilds()
+            } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(.bordered)
+            .disabled(installer.isLoadingCatalog)
+            .help("Reload the version list")
+        }
     }
 
     @ViewBuilder
-    private func downloadBubble(for active: DownloadItem) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(active.fileName)
-                    .font(.headline)
-                    .lineLimit(1)
-
-                Spacer()
-
-                if active.state == .finished {
-                    Text("Completed")
-                        .font(.caption2)
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 8)
-                        .background(Color.green.opacity(0.15))
-                        .foregroundColor(.green)
-                        .clipShape(Capsule())
-                } else if active.state == .paused {
-                    Text("Paused")
-                        .font(.caption2)
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 8)
-                        .background(Color.orange.opacity(0.15))
-                        .foregroundColor(.orange)
-                        .clipShape(Capsule())
-                } else {
-                    Text("Downloading")
-                        .font(.caption2)
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 8)
-                        .background(Color.accentColor.opacity(0.15))
-                        .foregroundColor(.accentColor)
-                        .clipShape(Capsule())
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                ProgressView(value: active.progress)
-                    .progressViewStyle(.linear)
-
-                let downloaded = formatBytes(active.totalBytesWritten)
-                let total = formatBytes(active.totalBytesExpected)
-
-                if active.state == .finished {
-                    Text("Download complete")
-                        .font(.caption)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.green)
-                } else {
+    private var content: some View {
+        if installer.catalog.isEmpty {
+            card {
+                if installer.isLoadingCatalog {
                     HStack(spacing: 10) {
-                        Text("\(downloaded) / \(total) downloaded")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-
-                        Spacer()
-
-                        Text(String(format: "%.1f%%", active.progress * 100))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-
-                        Button {
-                            downloadManager.pauseOrResume(active)
-                        } label: {
-                            Label(
-                                active.state == .paused ? "Resume" : "Pause",
-                                systemImage: active.state == .paused ? "play.fill" : "pause.fill"
-                            )
-                        }
-                        .buttonStyle(.bordered)
-
-                        Button(role: .destructive) {
-                            withAnimation {
-                                downloadManager.cancelAndClear(active)
-                            }
-                        } label: {
-                            Label("Cancel", systemImage: "xmark.circle.fill")
-                        }
-                        .buttonStyle(.bordered)
+                        ProgressView().controlSize(.small)
+                        Text("Loading versions…").foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 80)
+                } else {
+                    VStack(spacing: 10) {
+                        Image(systemName: "wifi.exclamationmark")
+                            .font(.system(size: 26))
+                            .foregroundStyle(.secondary)
+                        Text(installer.catalogError == nil ? "No versions are available right now." : "The version list couldn’t be loaded.")
+                            .font(.headline)
+                        Text(installer.catalogError ?? "Check back later or ask on Discord.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                        Button("Try Again") { installer.loadCatalog(force: true) }
+                            .buttonStyle(.bordered)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 120)
+                }
+            }
+        } else {
+            card {
+                VStack(spacing: 0) {
+                    ForEach(Array(installer.catalog.enumerated()), id: \.element.name) { index, entry in
+                        if index > 0 { Divider().padding(.leading, 34) }
+                        versionRow(entry)
                     }
                 }
             }
+            if let selected {
+                detailCard(selected)
+            }
+        }
+    }
 
-            if active.state == .finished {
-                HStack {
-                    Button {
-                        if let fileURL = active.localFileURL {
-                            NSWorkspace.shared.activateFileViewerSelecting([fileURL])
-                        }
-                    } label: {
-                        Label("Show in Finder", systemImage: "folder")
+    private func versionRow(_ entry: IPAEntry) -> some View {
+        let isSelected = selected == entry
+        return Button {
+            selectedName = entry.name
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 16))
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                    .frame(width: 22)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(entry.versionTitle)
+                            .font(.system(size: 14, weight: .semibold))
+                            .monospacedDigit()
+                        Badge(text: entry.variant, color: .secondary)
                     }
-                    .buttonStyle(.bordered)
-                    .disabled(active.localFileURL == nil)
+                    Text(entry.name)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
 
-                    if let fileURL = active.localFileURL, fileURL.pathExtension.lowercased() == "ipa" {
+                Spacer(minLength: 8)
+
+                HStack(spacing: 6) {
+                    if entry == installer.recommendedEntry {
+                        Badge(text: "Recommended", color: .green)
+                    } else if !installer.isTested(entry) {
+                        Badge(text: "Untested", color: .orange)
+                    }
+                    if downloadManager.downloadedFile(for: entry) != nil {
+                        Badge(text: "Downloaded", color: .purple)
+                    }
+                }
+            }
+            .padding(.vertical, 9)
+            .padding(.horizontal, 4)
+            .contentShape(Rectangle())
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isSelected ? Color.accentColor.opacity(0.10) : .clear)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint("Selects this version")
+    }
+
+    private func detailCard(_ entry: IPAEntry) -> some View {
+        card {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(entry.versionTitle)
+                        .font(.system(size: 18, weight: .bold))
+                        .monospacedDigit()
+                    Badge(text: entry.variant, color: .secondary)
+                    Spacer()
+                }
+
+                if let detail = entry.variantDetail {
+                    Text(detail)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                let notes = entry.description.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !notes.isEmpty {
+                    ScrollView {
+                        Text(attributed(notes))
+                            .font(.system(size: 13))
+                            .lineSpacing(3)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.trailing, 6)
+                    }
+                    .frame(maxHeight: 160)
+                }
+
+                if !installer.isTested(entry) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("This version hasn’t been tested with FnMacAssistant yet. It may not work.", systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout)
+                            .foregroundStyle(.orange)
+                        Toggle("Allow untested versions (experimental)", isOn: $installer.allowUntested)
+                            .font(.callout)
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    primaryAction(for: entry)
+                    if let file = downloadManager.downloadedFile(for: entry) {
                         Button {
-                            DownloadedIPA.install(fileURL)
+                            NSWorkspace.shared.activateFileViewerSelecting([file])
                         } label: {
-                            Label("Install", systemImage: "square.and.arrow.down.on.square")
+                            Label("Show in Finder", systemImage: "folder")
                         }
                         .buttonStyle(.bordered)
-                        .disabled(!DownloadedIPA.canInstall(fileURL))
+                        .controlSize(.large)
                     }
-
-                    Button(role: .destructive) {
-                        withAnimation {
-                            downloadManager.clearDownloads()
-                        }
-                    } label: {
-                        Label("Clear", systemImage: "trash.fill")
-                    }
-                    .buttonStyle(.bordered)
                     Spacer()
                 }
             }
         }
-        .padding(18)
-        .frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.white.opacity(0.08))
-        )
-        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
     }
 
-    // MARK: - IPA Descriptions
-
-    private func ipaDescription(for ipa: IPAFetcher.IPAInfo) -> AttributedString {
-        if let description = ipa.description?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !description.isEmpty {
-            return attributedDescription(from: description)
-        }
-
-        return AttributedString("No description provided for this IPA.")
-    }
-
-    private func attributedDescription(from text: String) -> AttributedString {
-        if let markdown = try? AttributedString(
-            markdown: text,
-            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        ) {
-            return markdown
-        }
-
-        let mutable = NSMutableAttributedString(string: text)
-        let range = NSRange(location: 0, length: mutable.string.utf16.count)
-
-        if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
-            detector.enumerateMatches(in: mutable.string, options: [], range: range) { match, _, _ in
-                guard let match, let url = match.url else { return }
-                mutable.addAttribute(.link, value: url, range: match.range)
+    @ViewBuilder
+    private func primaryAction(for entry: IPAEntry) -> some View {
+        if let job = installer.job {
+            actionButton(job.message, systemImage: "hourglass", enabled: false) {}
+        } else if let active = downloadManager.activeItem(for: entry.downloadURL) {
+            let percent = Int((active.progress * 100).rounded())
+            actionButton(active.state == .paused ? "Resume · \(percent)%" : "Pause · \(percent)%",
+                         systemImage: active.state == .paused ? "play.fill" : "pause.fill") {
+                downloadManager.pauseOrResume(active)
+            }
+        } else if let file = downloadManager.downloadedFile(for: entry) {
+            actionButton(installer.isInstalled(entry) ? "Reinstall" : "Install",
+                         systemImage: "square.and.arrow.down.on.square.fill",
+                         enabled: installer.canInstall && (installer.isTested(entry) || installer.allowUntested)) {
+                installer.install(file: file)
+            }
+        } else {
+            actionButton("Download", systemImage: "arrow.down.circle.fill") {
+                Task { await request(entry, replacing: false) }
             }
         }
-
-        return (try? AttributedString(mutable, including: \.foundation)) ?? AttributedString(text)
     }
 
-    private func card<Content: View>(
-        @ViewBuilder content: () -> Content
-    ) -> some View {
+    private func actionButton(_ title: String, systemImage: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.system(size: 14, weight: .bold))
+                .lineLimit(1)
+                .frame(minWidth: 140)
+        }
+        .prominentActionButton(large: true)
+        .disabled(!enabled)
+    }
+
+    private var fileFooter: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Already have an IPA?")
+                    .font(.system(size: 13, weight: .semibold))
+                if let path = downloadPathLabel {
+                    Text("Downloads are saved to \(path). You can change this in Settings.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Button {
+                installer.chooseAndInstallIPA()
+            } label: {
+                Label("Install from File…", systemImage: "doc.badge.plus")
+            }
+            .buttonStyle(.bordered)
+            .disabled(!installer.canInstall)
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private func request(_ entry: IPAEntry, replacing: Bool) async {
+        switch await IPADownloadRequest.start(entry, manager: downloadManager, replacing: replacing) {
+        case .started:
+            break
+        case .needsReplaceConfirmation:
+            pendingReplace = entry
+        case .failed(let message):
+            errorMessage = message
+        }
+    }
+
+    private var downloadPathLabel: String? {
+        guard let url = downloadManager.defaultDownloadFolder
+                ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return nil }
+        return url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+    }
+
+    private func attributed(_ text: String) -> AttributedString {
+        (try? AttributedString(
+            markdown: text,
+            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        )) ?? AttributedString(text)
+    }
+
+    private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
-            .padding(18)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .background(
-                LinearGradient(
-                    colors: [Color.accentColor.opacity(0.10), .clear],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            )
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .stroke(Color.white.opacity(0.08))
             )
+    }
+}
+
+private struct Badge: View {
+    let text: String
+    let color: Color
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.14), in: Capsule())
     }
 }

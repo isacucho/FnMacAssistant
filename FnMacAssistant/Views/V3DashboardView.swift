@@ -161,34 +161,48 @@ struct V3DashboardView: View {
                 .disabled((!needsMethod && !canInstall) || archiveBusy || setup.installationTask != nil)
             }
 
-            HStack {
-                Button(action: importIPA) {
-                    Label("Import IPA…", systemImage: "doc.badge.plus")
+            Divider()
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("IPA").font(.headline)
+                    Text(sourceDetail)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                if let source {
-                    Text("Imported IPA · \(source.metadata.version)").foregroundStyle(.secondary)
-                    Button("Use App Store", action: { self.source = nil })
+                Spacer()
+                Menu {
+                    Button {
+                        source = nil
+                    } label: {
+                        Label("Latest from the App Store\(setup.publicVersion.map { " (\($0))" } ?? "")",
+                              systemImage: source == nil ? "checkmark" : "bag")
+                    }
+                    if let pinnedVersion {
+                        Button(action: useCachedIPA) {
+                            Label("Saved IPA (\(pinnedVersion))", systemImage: "archivebox")
+                        }
+                    }
+                    Button(action: importIPA) {
+                        Label("Choose IPA File…", systemImage: "doc.badge.plus")
+                    }
+                    if setup.method == .sideloading, source != nil || setup.lastSideloadSource != nil {
+                        Divider()
+                        Button(action: cacheIPA) {
+                            Label("Save This IPA for Reinstalling", systemImage: "square.and.arrow.down")
+                        }
+                    }
+                } label: {
+                    Text(sourceTitle)
+                        .lineLimit(1)
+                        .frame(minWidth: 180, alignment: .leading)
                 }
+                .menuStyle(.button)
+                .fixedSize()
+                .accessibilityLabel("IPA source: \(sourceTitle)")
             }
             .disabled(archiveBusy || setup.installationTask != nil)
 
-            if setup.method == .sideloading {
-                Divider()
-                HStack {
-                    Button("Cache IPA", action: cacheIPA)
-                        .disabled(source == nil && setup.lastSideloadSource == nil)
-                    if let pinnedVersion {
-                        Button("Use Cached IPA", action: useCachedIPA)
-                        Text(pinnedVersion).foregroundStyle(.secondary)
-                    }
-                }
-                .disabled(archiveBusy || setup.installationTask != nil)
-                Text("Keep an IPA to reinstall the same version if signing expires. Without a cached IPA, reinstalling downloads the latest available version.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
             if setup.installationTask != nil {
                 if let progress = setup.installationProgress {
                     ProgressView(value: progress)
@@ -218,6 +232,19 @@ struct V3DashboardView: View {
     }
 
     private var needsMethod: Bool { setup.method == nil }
+
+    private var sourceTitle: String {
+        if let source { return "\(source.url.lastPathComponent) · \(source.metadata.version)" }
+        return "App Store · \(setup.publicVersion ?? "Latest")"
+    }
+
+    private var sourceDetail: String {
+        if source != nil { return "Installs the IPA you chose." }
+        if setup.method == .sideloading {
+            return "Downloads the latest version with IPATool. Save an IPA to reinstall the same version when signing expires."
+        }
+        return "Downloads the latest version with IPATool."
+    }
 
     private let releaseLoadingMessage = "Fetching current App Store version…"
 
@@ -543,7 +570,7 @@ struct V3DashboardView: View {
             defer { archiveBusy = false }
             do {
                 pinnedVersion = try await V3IPAArchive.shared.pin(url).version
-                message = "IPA cached for reinstalling."
+                message = "IPA saved for reinstalling."
             } catch {
                 message = error.localizedDescription
             }
@@ -557,7 +584,7 @@ struct V3DashboardView: View {
             do {
                 guard let cached = try await V3IPAArchive.shared.pinned() else {
                     pinnedVersion = nil
-                    message = "The cached IPA is no longer available."
+                    message = "The saved IPA is no longer available."
                     return
                 }
                 source = cached

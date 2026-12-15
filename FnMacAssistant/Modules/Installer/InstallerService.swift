@@ -222,7 +222,7 @@ final class InstallerService: ObservableObject {
     private func prepareForInstall() -> Bool {
         refreshInstallState()
         guard isTemplateAvailable else {
-            lastError = "The bundled Fortnite.app template is missing from FnMacAssistant. Rebuild FnMacAssistant with FnMacInstaller next to it (see README, Install section)."
+            lastError = "The bundled Fortnite.app template is missing from FnMacAssistant. Rebuild FnMacAssistant with FnMacInstaller next to it (see README, Building from source)."
             return false
         }
         if installKind.isSideloadAtTarget(targetApp) {

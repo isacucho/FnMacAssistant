@@ -15,7 +15,9 @@ struct HomeView: View {
     @ObservedObject private var downloadManager = DownloadManager.shared
     @ObservedObject private var patchManager = PatchManager.shared
     @ObservedObject private var banner = RemoteBanner.shared
-    @ObservedObject private var fallGuys = FallGuysInstaller.shared
+    @AppStorage(InstallerService.selectedVersionKey) private var selectedName = ""
+    @State private var pendingReplace: IPAEntry?
+    @State private var downloadError: String?
     private let readmeURL = URL(string: "https://github.com/isacucho/FnMacAssistant#readme")
     private let creditColumns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
     private let credits: [(name: String, role: String)] = [
@@ -30,11 +32,13 @@ struct HomeView: View {
     private enum HeroAction {
         case download(IPAEntry)
         case downloading(DownloadItem)
-        case install(URL)
+        case install(URL, IPAEntry?)
+        case update(IPAEntry)
         case working(String)
         case patch
         case patching
         case play
+        case loading
         case unavailable(String)
     }
 
@@ -43,7 +47,7 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     heroSection(height: min(max(300, proxy.size.height * 0.42), 460))
-                    gamesSection
+                    helpRow
                     supportSection
                     creditsSection
                 }
@@ -61,68 +65,96 @@ struct HomeView: View {
         .task {
             await banner.refresh()
         }
+        .alert("Replace the Current Download?", isPresented: Binding(
+            get: { pendingReplace != nil },
+            set: { if !$0 { pendingReplace = nil } }
+        )) {
+            Button("Replace Download", role: .destructive) {
+                guard let entry = pendingReplace else { return }
+                pendingReplace = nil
+                Task { await requestDownload(entry, replacing: true) }
+            }
+            Button("Keep Current", role: .cancel) { pendingReplace = nil }
+        } message: {
+            Text("Only one download runs at a time. Starting this one cancels the download in progress.")
+        }
+        .alert("Download Not Started", isPresented: Binding(
+            get: { downloadError != nil },
+            set: { if !$0 { downloadError = nil } }
+        )) {
+            Button("OK", role: .cancel) { downloadError = nil }
+        } message: {
+            Text(downloadError ?? "")
+        }
+    }
+
+    private func requestDownload(_ entry: IPAEntry, replacing: Bool) async {
+        switch await IPADownloadRequest.start(entry, manager: downloadManager, replacing: replacing) {
+        case .started:
+            break
+        case .needsReplaceConfirmation:
+            pendingReplace = entry
+        case .failed(let message):
+            downloadError = message
+        }
     }
 
     private var heroAction: HeroAction {
         if let job = installer.job {
             return .working(job.message)
         }
-        if let active = downloadManager.downloads.first(where: {
-            ($0.state == .downloading || $0.state == .paused) && $0.url != FallGuysInstall.downloadURL
-        }) {
+        if let active = downloadManager.downloads.first(where: { $0.state == .downloading || $0.state == .paused }) {
             return .downloading(active)
         }
         switch installer.installKind {
         case .installer:
+            if let entry = selectedEntry, installer.isNewer(entry) {
+                if let file = downloadManager.downloadedFile(for: entry) {
+                    return .install(file, entry)
+                }
+                return .update(entry)
+            }
             return .play
         case .sideload:
             if patchManager.isPatching { return .patching }
             return patchManager.patchCompleted ? .play : .patch
         case .none:
-            if let file = latestDownloadedIPA {
-                return .install(file)
-            }
-            if let entry = preferredEntry {
+            if let entry = selectedEntry {
+                if let file = downloadManager.downloadedFile(for: entry) {
+                    return .install(file, entry)
+                }
                 return .download(entry)
             }
-            return .unavailable(installer.isLoadingCatalog ? "Loading IPA list…" : "No IPA available")
+            if let file = latestDownloadedIPA {
+                return .install(file, nil)
+            }
+            if installer.isLoadingCatalog { return .loading }
+            return .unavailable(installer.catalogError == nil ? "No versions available" : "Version list unavailable")
         }
     }
 
-    private var preferredEntry: IPAEntry? {
-        installer.catalog.first(where: { installer.isTested($0) }) ?? installer.catalog.first
+    private var selectedEntry: IPAEntry? {
+        installer.selectedEntry(named: selectedName)
     }
 
     private var latestDownloadedIPA: URL? {
-        if let item = downloadManager.downloads.first(where: { $0.state == .finished }),
-           let file = item.localFileURL, file.pathExtension.lowercased() == "ipa",
-           !DownloadedIPA.isFallGuys(file),
-           FileManager.default.fileExists(atPath: file.path) {
-            return file
-        }
-        for entry in installer.catalog {
-            if let file = downloadedFile(for: entry) {
-                return file
-            }
-        }
-        return nil
-    }
-
-    private func downloadedFile(for entry: IPAEntry) -> URL? {
-        guard let folder = downloadManager.defaultDownloadFolder
-                ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return nil }
-        let file = folder.appendingPathComponent(entry.downloadURL.lastPathComponent)
-        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+        guard let item = downloadManager.downloads.first(where: { $0.state == .finished }),
+              let file = item.localFileURL, file.pathExtension.lowercased() == "ipa",
+              FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return file
     }
 
     private var heroSubtitle: String {
         switch installer.installKind {
         case .none:
-            return "Fortnite for Apple Silicon Macs. Download an IPA and install it in one click."
+            return "Play Fortnite on your Apple silicon Mac. Pick a version, download it and install it in one click."
         case .installer:
-            return "Installed · Version \(installer.installedVersion ?? "")"
+            if let entry = selectedEntry, installer.isNewer(entry) {
+                return "Version \(installer.installedVersion ?? "") installed · \(entry.versionTitle) is available"
+            }
+            return "Version \(installer.installedVersion ?? "") · Ready to play"
         case .sideload:
-            return "Fortnite \(installer.installedVersion ?? "") · Sideloaded copy"
+            return "Version \(installer.installedVersion ?? "") · Sideloaded copy"
         }
     }
 
@@ -165,6 +197,16 @@ struct HomeView: View {
 
                 HStack(spacing: 10) {
                     heroButton
+                    if case .install(_, let entry) = heroAction, entry != nil, installer.installKind.appURL != nil {
+                        secondaryButton("Play", systemImage: "play.fill") {
+                            installer.launchFortnite()
+                        }
+                    }
+                    if case .update = heroAction {
+                        secondaryButton("Play", systemImage: "play.fill") {
+                            installer.launchFortnite()
+                        }
+                    }
                     if let app = installer.installKind.appURL {
                         Button {
                             NSWorkspace.shared.activateFileViewerSelecting([app])
@@ -177,6 +219,19 @@ struct HomeView: View {
                     }
                 }
                 .padding(.top, 4)
+
+                if installer.installKind != .none || selectedEntry != nil {
+                    Button {
+                        selection = .downloads
+                    } label: {
+                        Text(versionLinkTitle)
+                            .font(.system(size: 12, weight: .semibold))
+                            .underline()
+                            .foregroundColor(.white.opacity(0.85))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens the list of Fortnite versions")
+                }
             }
             .padding(24)
         }
@@ -188,13 +243,19 @@ struct HomeView: View {
         )
     }
 
+    private var versionLinkTitle: String {
+        if let entry = selectedEntry, installer.installKind == .none {
+            return "\(entry.versionTitle) · \(entry.variant) · Choose another version"
+        }
+        return "Choose a different version"
+    }
+
     @ViewBuilder
     private var heroButton: some View {
         switch heroAction {
         case .download(let entry):
-            primaryButton("Download \(entry.gameVersion ?? "IPA")", systemImage: "arrow.down.circle.fill",
-                          enabled: !downloadManager.isActive) {
-                downloadManager.startDownload(from: entry.downloadURL)
+            primaryButton("Download \(entry.gameVersion ?? "IPA")", systemImage: "arrow.down.circle.fill") {
+                Task { await requestDownload(entry, replacing: false) }
             }
         case .downloading(let item):
             let percent = Int((item.progress * 100).rounded())
@@ -202,9 +263,13 @@ struct HomeView: View {
                           systemImage: item.state == .paused ? "play.fill" : "pause.fill") {
                 downloadManager.pauseOrResume(item)
             }
-        case .install(let file):
-            primaryButton("Install", systemImage: "square.and.arrow.down.on.square.fill", enabled: installer.canInstall) {
+        case .install(let file, let entry):
+            primaryButton(installTitle(for: entry), systemImage: "square.and.arrow.down.on.square.fill", enabled: installer.canInstall) {
                 installer.install(file: file)
+            }
+        case .update(let entry):
+            primaryButton("Update to \(entry.gameVersion ?? "latest")", systemImage: "arrow.down.circle.fill") {
+                Task { await requestDownload(entry, replacing: false) }
             }
         case .working(let message):
             primaryButton(message, systemImage: "hourglass", enabled: false) {}
@@ -218,9 +283,21 @@ struct HomeView: View {
             primaryButton("Play", systemImage: "play.fill") {
                 installer.launchFortnite()
             }
+        case .loading:
+            primaryButton("Loading versions…", systemImage: "hourglass", enabled: false) {}
         case .unavailable(let message):
-            primaryButton(message, systemImage: "exclamationmark.circle", enabled: false) {}
+            HStack(spacing: 10) {
+                primaryButton(message, systemImage: "exclamationmark.circle", enabled: false) {}
+                secondaryButton("Try Again", systemImage: "arrow.clockwise") {
+                    installer.loadCatalog(force: true)
+                }
+            }
         }
+    }
+
+    private func installTitle(for entry: IPAEntry?) -> String {
+        guard let version = entry?.gameVersion else { return "Install" }
+        return installer.installKind.appURL == nil ? "Install \(version)" : "Update to \(version)"
     }
 
     private func primaryButton(_ title: String, systemImage: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
@@ -234,37 +311,38 @@ struct HomeView: View {
         .disabled(!enabled)
     }
 
-    private var installedGames: [GameItem] {
-        GameCatalog.items(installer: installer, patchManager: patchManager, downloads: downloadManager, selection: $selection)
-            .filter { $0.status == .installed }
+    private func secondaryButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.system(size: 13, weight: .semibold))
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
     }
 
-    private var gamesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Installed games")
-                .font(.title2.weight(.bold))
-
-            if installedGames.isEmpty {
-                Text("No games installed yet. Install Fortnite from the Dashboard.")
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 16) {
-                        ForEach(installedGames) { item in
-                            GameCard(item: item)
-                                .frame(width: 260)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-            }
-
+    private var helpRow: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lifepreserver")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+            Text("Stuck? Most problems are covered in the FAQ.")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button("Open FAQ") { selection = .faq }
+                .buttonStyle(.bordered)
             if let readmeURL {
-                Text(.init("Full guide on the [GitHub page](\(readmeURL.absoluteString))."))
-                    .font(.system(size: 12, weight: .medium))
+                Link("Full Guide", destination: readmeURL)
+                    .font(.system(size: 13, weight: .medium))
             }
         }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.white.opacity(0.08))
+        )
     }
 
     private var creditsSection: some View {

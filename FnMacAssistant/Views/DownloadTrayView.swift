@@ -5,7 +5,6 @@ struct DownloadTrayView: View {
     @ObservedObject private var installer = InstallerService.shared
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
     @ObservedObject private var setup = V3SetupModel.shared
-    @ObservedObject private var fallGuys = FallGuysInstaller.shared
     @Environment(\.openWindow) private var openWindow
     @State private var isExpanded = true
 
@@ -31,15 +30,6 @@ struct DownloadTrayView: View {
                                 progress: setup.installationProgress
                             ) {
                                 setup.installationTask?.cancel()
-                            }
-                        }
-                        if fallGuys.isBusy {
-                            taskRow(
-                                title: "Fall Guys",
-                                message: fallGuys.status ?? "Preparing…",
-                                progress: fallGuys.progress
-                            ) {
-                                fallGuys.cancel()
                             }
                         }
                         ForEach(downloadManager.downloads) { item in
@@ -86,7 +76,7 @@ struct DownloadTrayView: View {
             }
             .buttonStyle(.plain)
             .disabled(!hasContent)
-            .help(hasContent ? (isExpanded ? "Hide downloads" : "Show downloads") : "No active downloads")
+            .help(hasContent ? (isExpanded ? "Hide activity" : "Show activity") : "No downloads")
 
             HStack(spacing: 10) {
                 Spacer()
@@ -123,7 +113,7 @@ struct DownloadTrayView: View {
     }
 
     private var backgroundTaskCount: Int {
-        (installer.job == nil ? 0 : 1) + (setup.installationTask == nil ? 0 : 1) + (fallGuys.isBusy ? 1 : 0)
+        (installer.job == nil ? 0 : 1) + (setup.installationTask == nil ? 0 : 1)
     }
 
     private var hasContent: Bool {
@@ -136,7 +126,7 @@ struct DownloadTrayView: View {
 
     private var downloadsLabel: String {
         let count = downloadManager.downloads.count + backgroundTaskCount
-        return count == 0 ? "No active downloads" : "Downloads (\(count))"
+        return count == 0 ? "No downloads" : "Activity (\(count))"
     }
 
     private func taskRow(title: String, message: String, progress: Double?, cancel: @escaping () -> Void) -> some View {
@@ -231,10 +221,10 @@ struct DownloadTrayView: View {
             switch item.state {
             case .finished:
                 if let file = item.localFileURL, file.pathExtension.lowercased() == "ipa" {
-                    Button("Install") { DownloadedIPA.install(file) }
+                    Button("Install") { installer.install(file: file) }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                        .disabled(!DownloadedIPA.canInstall(file))
+                        .disabled(!installer.canInstall)
                 }
                 Button("Clear") { downloadManager.clearDownloads() }
                     .buttonStyle(.bordered)

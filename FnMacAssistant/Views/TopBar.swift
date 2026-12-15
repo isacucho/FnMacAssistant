@@ -39,31 +39,10 @@ struct BrandButton: View {
                 isEnabled: sparkleUpdater.canCheckForUpdates
             ) {
                 sparkleUpdater.checkForUpdates()
-            },
-            .separator("brand-1"),
-            StyledMenuItem(
-                title: SidebarSection.faq.title,
-                systemImage: SidebarSection.faq.systemImage,
-                isSelected: selection == .faq
-            ) {
-                selection = .faq
-            },
-            StyledMenuItem(
-                title: SidebarSection.settings.title,
-                systemImage: SidebarSection.settings.systemImage,
-                isSelected: selection == .settings
-            ) {
-                selection = .settings
-            },
-            StyledMenuItem(
-                title: SidebarSection.downloads.title,
-                systemImage: SidebarSection.downloads.systemImage,
-                isSelected: selection == .downloads
-            ) {
-                selection = .downloads
             }
         ]
         if showAdvancedTools {
+            result.append(.separator("brand-advanced"))
             result.append(StyledMenuItem(
                 title: SidebarSection.patch.title,
                 systemImage: SidebarSection.patch.systemImage,
@@ -72,7 +51,7 @@ struct BrandButton: View {
                 selection = .patch
             })
         }
-        result.append(.separator("brand-2"))
+        result.append(.separator("brand-1"))
         if let discordURL {
             result.append(StyledMenuItem(title: "Discord", systemImage: "bubble.left.and.bubble.right") {
                 NSWorkspace.shared.open(discordURL)
@@ -108,13 +87,13 @@ struct TopBar: View {
                     goForward: goForward
                 )
                 Spacer(minLength: 0)
-                TopBarIconButton(systemImage: "terminal", help: "Show Console") {
+                TopBarIconButton(systemImage: "terminal", help: "Show Console", isSelected: false) {
                     openWindow(id: "tool-console")
                 }
-                TopBarIconButton(systemImage: "questionmark.circle", help: SidebarSection.faq.title) {
+                TopBarIconButton(systemImage: "questionmark.circle", help: SidebarSection.faq.title, isSelected: selection == .faq) {
                     selection = .faq
                 }
-                TopBarIconButton(systemImage: "gearshape", help: SidebarSection.settings.title) {
+                TopBarIconButton(systemImage: "gearshape", help: SidebarSection.settings.title, isSelected: selection == .settings) {
                     selection = .settings
                 }
             }
@@ -232,6 +211,7 @@ struct WindowChromeConfigurator: NSViewRepresentable {
 private struct TopBarIconButton: View {
     let systemImage: String
     let help: String
+    var isSelected = false
     let action: () -> Void
 
     @State private var isHovered = false
@@ -240,16 +220,17 @@ private struct TopBarIconButton: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(isHovered ? Color.primary : Color.secondary)
+                .foregroundStyle(isHovered || isSelected ? Color.primary : Color.secondary)
                 .frame(width: 28, height: 28)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.primary.opacity(isHovered ? 0.1 : 0))
+                        .fill(isSelected ? Color.accentColor.opacity(0.22) : Color.primary.opacity(isHovered ? 0.1 : 0))
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
         .help(help)
+        .accessibilityLabel(help)
         .onHover { isHovered = $0 }
         .animation(.easeInOut(duration: 0.12), value: isHovered)
     }
@@ -282,7 +263,6 @@ struct TopTabBar: View {
     @ObservedObject private var installer = InstallerService.shared
     @ObservedObject private var downloadManager = DownloadManager.shared
     @ObservedObject private var setup = V3SetupModel.shared
-    @ObservedObject private var fallGuys = FallGuysInstaller.shared
 
     var body: some View {
         HStack(spacing: 2) {
@@ -302,8 +282,8 @@ struct TopTabBar: View {
 
     private func activity(for section: SidebarSection) -> Bool {
         switch section {
-        case .library:
-            return installer.job != nil || downloadManager.isDownloading || fallGuys.isBusy
+        case .downloads:
+            return installer.job != nil || downloadManager.isDownloading
         case .dashboard:
             return setup.installationTask != nil
         default:

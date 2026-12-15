@@ -90,12 +90,14 @@ enum ReleaseNotes {
             entries: [
                 .init(tag: .new, text: "New top bar layout with a brand menu, back and forward navigation and section tabs. It replaces the side navigation rail."),
                 .init(tag: .new, text: "Dashboard with the guided setup for IPATool, UnfairPlay, Direct Install and Sidelight. It replaces the separate Install section."),
-                .init(tag: .new, text: "Fall Guys can be downloaded from the Library and installed with the Sidelight account from the guided setup."),
                 .init(tag: .new, text: "A release notes window opens at launch when a new version is available or when this version's notes have not been shown yet."),
-                .init(tag: .new, text: "Library tab with search, status filter and sorting for the available Fortnite builds. Each build shows an Installed, Tested or Untested badge."),
+                .init(tag: .new, text: "Versions tab: the single place to choose a Fortnite IPA. Each build shows its exact version, its type (for example Regular or Tweak) and a Recommended, Untested, Installed or Downloaded badge. Select one, then download and install it from the same card."),
+                .init(tag: .update, text: "The Home button follows the version selected in Versions: Download, Install, Update, Apply Patch or Play."),
+                .init(tag: .update, text: "The Dashboard IPA choice is a single menu: latest App Store version, a saved IPA or an IPA file."),
+                .init(tag: .update, text: "The FAQ is searchable and covers the most common install, launch, controls and storage questions."),
                 .init(tag: .new, text: "Releases timeline with the version history grouped by month."),
                 .init(tag: .update, text: "Update Assistant and Game Assets have been removed."),
-                .init(tag: .update, text: "IPA Downloads is in the app menu of the top bar. Download, installer, Dashboard and Fall Guys progress appear in the bottom status bar, and its buttons stay in sync with the Home, Library and Downloads buttons."),
+                .init(tag: .update, text: "Download, installer and Dashboard progress appear in the bottom status bar, and its buttons stay in sync with the Home and Versions buttons. Install confirmations and errors are shown as alerts."),
                 .init(tag: .bugFix, text: "The Releases tab no longer reappears on every launch. It is shown only while release notes are open.")
             ]
         ),
