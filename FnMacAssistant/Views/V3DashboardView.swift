@@ -116,6 +116,11 @@ struct V3DashboardView: View {
                     Text(setup.installationStatus ?? "Preparing…")
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
+                } else if let status = controller.tweakAutoUpdateStatus {
+                    Label(status, systemImage: "arrow.triangle.2.circlepath")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         } trailing: {

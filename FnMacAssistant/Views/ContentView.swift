@@ -329,6 +329,7 @@ struct ContentView: View {
             }
 
             RemoteBanner.shared.start()
+            V3InstallController.shared.startTweakAutoUpdates()
             await presentUnfinishedSetupIfNeeded()
             await ipaFetcher.fetchAvailableIPAs()
             queueNextStartupSheet()
