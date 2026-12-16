@@ -121,6 +121,12 @@ struct V3DashboardView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    if controller.pendingSideloadTweakUpdate != nil, controller.isSideloadInstallation {
+                        Button("Reinstall with Sidelight", systemImage: "arrow.down.app") {
+                            controller.confirmSideloadTweakUpdate()
+                        }
+                        .help("Signs Fortnite again with Sidelight using the updated tweaks. Fortnite opens once to finish the patch.")
+                    }
                 }
             }
         } trailing: {

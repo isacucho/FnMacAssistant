@@ -925,10 +925,10 @@ nonisolated enum V3Compatibility {
         }
         progress("Signing Fortnite and its extensions…", 0.77)
         for bundle in bundles.sorted(by: { $0.pathComponents.count > $1.pathComponents.count }) { try sign(bundle) }
-        report.append("Local entitlements: sandbox, network.client, network.server and disable-library-validation. No restricted iOS memory entitlements are added.")
+        report.append("Local entitlements: sandbox, network.client, network.server, disable-library-validation and device.audio-input. No restricted iOS memory entitlements are added.")
         report.append("No ARM64 instructions, gameplay controls or global macOS settings were changed.")
         report.append("Reference: https://github.com/isacucho/FnMacAssistant/blob/main/FnMacAssistant/Services/PatchManager.swift")
-        report.append("This installer does not generate provisioning profiles. Audio is playback-only; microphone and voice chat are not enabled.")
+        report.append("This installer does not generate provisioning profiles. Microphone input follows the game audio session; macOS still asks for microphone consent.")
         if let substrate {
             try V3DirectInstall.installSubstrate(substrate, into: app, log: scratch.appendingPathComponent("substrate.log"))
         }
@@ -942,7 +942,8 @@ nonisolated enum V3Compatibility {
             "com.apple.security.app-sandbox": true,
             "com.apple.security.network.client": true,
             "com.apple.security.network.server": true,
-            "com.apple.security.cs.disable-library-validation": true
+            "com.apple.security.cs.disable-library-validation": true,
+            "com.apple.security.device.audio-input": true
         ]
         try PropertyListSerialization.data(fromPropertyList: entitlements, format: .xml, options: 0)
             .write(to: entitlementFile)

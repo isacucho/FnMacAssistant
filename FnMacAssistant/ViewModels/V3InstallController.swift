@@ -24,6 +24,7 @@ final class V3InstallController: ObservableObject {
     @Published private(set) var needsUnfairPlaySetup = false
     @Published var pendingTweakPrompt = false
     @Published private(set) var tweakAutoUpdateStatus: String?
+    @Published private(set) var pendingSideloadTweakUpdate: String?
 
     private var cancellables = Set<AnyCancellable>()
     private var autoUpdatePeriodicTask: Task<Void, Never>?
@@ -114,6 +115,23 @@ final class V3InstallController: ObservableObject {
 
     var canUpdateInstalledTweaks: Bool {
         setup.method == .directInstall && installation != nil && setup.installedMethodLabel == "Direct Install"
+    }
+
+    var isSideloadInstallation: Bool {
+        setup.method == .sideloading && installation != nil && setup.installedMethodLabel == "Sideloading"
+    }
+
+    func confirmSideloadTweakUpdate() {
+        guard pendingSideloadTweakUpdate != nil, isSideloadInstallation, setup.installationTask == nil else { return }
+        guard !FortniteContainerWriteGuard.isFortniteRunning() else {
+            tweakAutoUpdateStatus = "Close Fortnite, then reinstall with Sidelight to apply the tweak updates."
+            return
+        }
+        guard canInstall else {
+            tweakAutoUpdateStatus = installUnavailableReason
+            return
+        }
+        startInstall()
     }
 
     func runPrimaryAction() {
@@ -271,7 +289,12 @@ final class V3InstallController: ObservableObject {
         checkingTweakUpdates = true
         defer { checkingTweakUpdates = false }
         refreshInstalledVersion()
-        guard canUpdateInstalledTweaks, let installedScripts = V3DirectInstall.installedScripts() else { return }
+        let sideload = isSideloadInstallation
+        let installedScripts = canUpdateInstalledTweaks ? V3DirectInstall.installedScripts() : nil
+        guard sideload || installedScripts != nil else {
+            pendingSideloadTweakUpdate = nil
+            return
+        }
         await tweaks.refresh()
         guard !tweaks.tweaks.isEmpty, setup.installationTask == nil else { return }
         defaults.set(Date(), forKey: AutoUpdateKey.lastCheck)
@@ -288,8 +311,21 @@ final class V3InstallController: ObservableObject {
                   AppReleaseChecker.compareVersions(current, latest) == .orderedAscending else { return nil }
             return (tweak, current, latest)
         }
-        guard !updates.isEmpty else { return }
+        guard !updates.isEmpty else {
+            pendingSideloadTweakUpdate = nil
+            return
+        }
         let summary = updates.map { "\($0.tweak.name) \($0.from) → \($0.to)" }.joined(separator: ", ")
+        guard let installedScripts else {
+            let isNew = pendingSideloadTweakUpdate != summary
+            pendingSideloadTweakUpdate = summary
+            tweakAutoUpdateStatus = "Tweak updates available: \(summary). A sideloaded Fortnite must be signed again with Sidelight to apply them."
+            if isNew, !NSApp.isActive {
+                SystemIntegration.shared.notify(title: "Tweak updates available",
+                                                body: "\(summary). Reinstall with Sidelight from the Dashboard.")
+            }
+            return
+        }
         guard !FortniteContainerWriteGuard.isFortniteRunning() else {
             defaults.removeObject(forKey: AutoUpdateKey.lastCheck)
             tweakAutoUpdateStatus = "Tweak updates are waiting for Fortnite to close: \(summary)."
@@ -448,6 +484,9 @@ final class V3InstallController: ObservableObject {
                 }
                 setup.recordSideload(installed)
                 refreshInstalledVersion()
+                recordInstalledTweaks(selection)
+                tweakAutoUpdateStatus = nil
+                pendingSideloadTweakUpdate = nil
                 setup.installationStatus = "Installed and patched Fortnite \(installed.version)."
                 pendingTweakPrompt = true
             } catch is CancellationError {
