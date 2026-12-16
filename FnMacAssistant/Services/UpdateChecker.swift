@@ -220,11 +220,24 @@ final class AppReleaseChecker: ObservableObject {
         suppressedVersion == prompt.version
     }
 
+    var promptVersion: String {
+        pendingPrompt?.version ?? SparkleUpdaterService.shared.currentVersion
+    }
+
+    var isPromptVersionSuppressed: Bool {
+        get { suppressedVersion == promptVersion }
+        set { setSuppressed(newValue, version: promptVersion) }
+    }
+
     func setSuppressed(_ suppressed: Bool, for prompt: Prompt) {
+        setSuppressed(suppressed, version: prompt.version)
+    }
+
+    func setSuppressed(_ suppressed: Bool, version: String) {
         if suppressed {
-            suppressedVersion = prompt.version
-            UserDefaults.standard.set(prompt.version, forKey: suppressedVersionKey)
-        } else if suppressedVersion == prompt.version {
+            suppressedVersion = version
+            UserDefaults.standard.set(version, forKey: suppressedVersionKey)
+        } else if suppressedVersion == version {
             suppressedVersion = nil
             UserDefaults.standard.removeObject(forKey: suppressedVersionKey)
         }

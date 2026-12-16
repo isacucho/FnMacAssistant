@@ -39,6 +39,7 @@ struct CreditsView: View {
                             Text(credit.role)
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -72,11 +73,13 @@ struct CreditsView: View {
 
             Divider()
 
-            HStack(spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8, alignment: .leading)],
+                      alignment: .leading, spacing: 8) {
                 ForEach(Self.links, id: \.title) { link in
                     if let url = URL(string: link.url) {
                         Link(destination: url) {
                             Label(link.title, systemImage: link.systemImage)
+                                .lineLimit(1)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -85,7 +88,7 @@ struct CreditsView: View {
             }
         }
         .padding(20)
-        .frame(width: 360)
+        .frame(minWidth: 320, idealWidth: 380, maxWidth: 440)
     }
 
     private var header: some View {

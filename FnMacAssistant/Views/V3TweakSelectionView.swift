@@ -115,6 +115,28 @@ final class V3TweakSelection: ObservableObject {
         }
     }
 
+    struct Snapshot {
+        fileprivate let overrides: [String: Bool]
+        fileprivate let selected: Set<String>
+        fileprivate let localDylibs: [LocalDylib]
+    }
+
+    func snapshot() -> Snapshot {
+        Snapshot(overrides: overrides, selected: selected, localDylibs: localDylibs)
+    }
+
+    func restore(_ snapshot: Snapshot) {
+        overrides = snapshot.overrides
+        if let overridesKey {
+            UserDefaults.standard.set(overrides, forKey: overridesKey)
+        }
+        for id in selected.subtracting(snapshot.selected) {
+            pending.removeValue(forKey: id)?.cancel()
+        }
+        selected = snapshot.selected.intersection(Set(tweaks.map(\.id)))
+        try? saveLocalDylibs(snapshot.localDylibs)
+    }
+
     func artifacts(for selection: [V3Tweak]) async throws -> [URL] {
         guard !selection.isEmpty else { return [] }
         guard let catalog else { throw V3TweakCatalog.CatalogError.invalidResponse }
@@ -222,8 +244,11 @@ struct V3TweakSelectionView: View {
                     Image(systemName: "doc.badge.gearshape")
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    Text(entry.name).font(.subheadline.weight(.semibold))
-                    Spacer()
+                    Text(entry.name)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 8)
                     Toggle(isOn: Binding(
                         get: { entry.isSelected },
                         set: { enabled in
@@ -300,7 +325,9 @@ struct V3TweakSelectionView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(tweak.name).font(.subheadline.weight(.semibold))
+                    Text(tweak.name)
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
                     if let description = tweak.description?.trimmingCharacters(in: .whitespacesAndNewlines),
                        !description.isEmpty {
                         descriptionButton(for: tweak, description: description)
@@ -310,6 +337,7 @@ struct V3TweakSelectionView: View {
                     Text(authors.formatted(.list(type: .and)))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 12)
@@ -317,6 +345,7 @@ struct V3TweakSelectionView: View {
                 Text(tweak.version ?? tweak.revision ?? "").font(.caption.monospacedDigit())
                 Text(kind).font(.caption2).foregroundStyle(.secondary)
             }
+            .fixedSize()
             Toggle(isOn: Binding(
                 get: { model.selected.contains(tweak.id) },
                 set: { enabled in
@@ -362,6 +391,60 @@ struct V3TweakSelectionView: View {
             }
             .frame(width: 250, alignment: .leading)
             .padding(14)
+        }
+    }
+}
+
+struct V3PostInstallTweaksSheet: View {
+    @ObservedObject var model: V3TweakSelection
+    let method: V3InstallMethod?
+    let canApplyToInstalledGame: Bool
+    let apply: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var initial: V3TweakSelection.Snapshot?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Choose Tweaks").font(.title2.weight(.semibold))
+                Text(canApplyToInstalledGame
+                     ? "Fortnite is installed. Pick the tweaks to use, then apply them to the installed game. You can change them later in the Dashboard."
+                     : "Fortnite is installed. Pick the tweaks to use. Changes take effect the next time you install with \(method?.title ?? "this method").")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(20)
+
+            Divider()
+
+            ScrollView {
+                V3TweakSelectionView(model: model, method: method)
+                    .padding(20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            Divider()
+
+            HStack {
+                Spacer()
+                Button("Skip") {
+                    if let initial { model.restore(initial) }
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+                Button("Apply") {
+                    apply()
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.tweaks.isEmpty && model.localDylibs.isEmpty)
+            }
+            .padding(16)
+        }
+        .frame(minWidth: 420, idealWidth: 560, maxWidth: 760, minHeight: 360, idealHeight: 560, maxHeight: 820)
+        .onAppear {
+            if initial == nil { initial = model.snapshot() }
         }
     }
 }

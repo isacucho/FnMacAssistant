@@ -220,8 +220,8 @@ Use a fast drive. Slow drives can make Fortnite download files again or crash. I
 
                 footer
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(24)
-            .frame(maxWidth: 860, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
     }
@@ -276,12 +276,21 @@ Use a fast drive. Slow drives can make Fortnite download files again or crash. I
     @ViewBuilder
     private var footer: some View {
         if let discordURL {
-            HStack(spacing: 8) {
-                Text("Didn’t find your answer?")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                Link("Ask on Discord", destination: discordURL)
-                    .font(.callout.weight(.semibold))
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Text("Didn’t find your answer?")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Link("Ask on Discord", destination: discordURL)
+                        .font(.callout.weight(.semibold))
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Didn’t find your answer?")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Link("Ask on Discord", destination: discordURL)
+                        .font(.callout.weight(.semibold))
+                }
             }
             .padding(.top, 4)
             .padding(.leading, 4)
@@ -334,6 +343,7 @@ private struct FAQCard: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(.primary)
                         .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
@@ -380,6 +390,7 @@ private extension FAQView {
                 Text("Answers to the questions the community asks most.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer()

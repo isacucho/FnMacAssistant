@@ -201,6 +201,42 @@ FnMacAssistant couldn't access Fortnite's container.
             .resolvingSymlinksInPath().standardizedFileURL
     }
 
+    nonisolated static let primaryContainerIdentifier = "com.epicgames.FortniteGame"
+    nonisolated static let secondaryAppContainerIdentifiers = ["local.fnmacinstaller.fortnite"]
+
+    nonisolated static var primaryContainerURL: URL {
+        containersFolder.appendingPathComponent(primaryContainerIdentifier, isDirectory: true)
+    }
+
+    nonisolated static func isPrimaryContainer(_ path: String) -> Bool {
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        return url.lastPathComponent.lowercased() == primaryContainerIdentifier.lowercased()
+            && url.deletingLastPathComponent().path == containersFolder.path
+    }
+
+    nonisolated static func primaryContainerExists() -> Bool {
+        (try? isRealDirectory(primaryContainerURL)) == true
+    }
+
+    nonisolated static func containerRoleLabel(for path: String) -> String {
+        isPrimaryContainer(path)
+            ? "Primary container (\(primaryContainerIdentifier)) — recommended"
+            : "Secondary container"
+    }
+
+    nonisolated static func canDeleteDetectedContainer(_ path: String) -> Bool {
+        (try? isFortniteContainer(URL(fileURLWithPath: path), allowDataFallback: false)) == true
+    }
+
+    nonisolated static var primaryContainerSuggestion: String? {
+        guard primaryContainerExists() else { return nil }
+        return "The primary Fortnite container is ~/Library/Containers/\(primaryContainerIdentifier). Select it instead."
+    }
+
+    nonisolated private static func isSecondaryAppContainer(_ name: String) -> Bool {
+        secondaryAppContainerIdentifiers.contains { $0.lowercased() == name.lowercased() }
+    }
+
     nonisolated static func reviewContainers(
         in folder: URL, from previous: PreviousInstallation, authorized: [URL] = []
     ) -> ContainerReview {
@@ -237,7 +273,9 @@ FnMacAssistant couldn't access Fortnite's container.
             candidates.append(ReviewCandidate(path: entry.path, size: size))
         }
         return ContainerReview(candidates: candidates.sorted {
-            ($0.size ?? 0, $0.path) > ($1.size ?? 0, $1.path)
+            let lhsPrimary = isPrimaryContainer($0.path)
+            if lhsPrimary != isPrimaryContainer($1.path) { return lhsPrimary }
+            return ($0.size ?? 0, $0.path) > ($1.size ?? 0, $1.path)
         }, needsFolderAccess: needsFolderAccess)
     }
 
@@ -384,8 +422,11 @@ FnMacAssistant couldn't access Fortnite's container.
             } else {
                 UserDefaults.standard.removeObject(forKey: "FortniteContainerPath")
             }
+            UserDefaults.standard.removeObject(forKey: Self.manualContainerKey)
         }
     }
+
+    private static let manualContainerKey = "FortniteContainerPathIsManual"
 
     private init() {
         // Load cache from UserDefaults
@@ -396,6 +437,12 @@ FnMacAssistant couldn't access Fortnite's container.
 
     func getContainerPath() -> String? {
         if let cached = cachedPath, !cached.isEmpty {
+            let manual = UserDefaults.standard.bool(forKey: Self.manualContainerKey)
+            if !manual, !Self.isPrimaryContainer(cached), Self.primaryContainerExists() {
+                let primary = Self.primaryContainerURL.path
+                cachedPath = primary
+                return primary
+            }
             return cached
         }
 
@@ -410,6 +457,7 @@ FnMacAssistant couldn't access Fortnite's container.
 
     func manuallySetContainer(path: String) {
         cachedPath = path
+        UserDefaults.standard.set(true, forKey: Self.manualContainerKey)
     }
 
     // MARK: - Automatic detection
@@ -445,6 +493,10 @@ FnMacAssistant couldn't access Fortnite's container.
                 allTiny: false,
                 accessDenied: search.accessDenied
             )
+        }
+
+        if let primary = candidates.first(where: { Self.isPrimaryContainer($0.path) }) {
+            return outcomeSelecting(primary, from: candidates, allTiny: allTiny)
         }
 
         let inspections = candidates.map { inspectContainer($0) }
@@ -501,6 +553,9 @@ FnMacAssistant couldn't access Fortnite's container.
         try? await Task.sleep(nanoseconds: 2_000_000_000)
 
         let outcome = detectContainerOutcome()
+        if let selected = outcome.selected, Self.isPrimaryContainer(selected.path) {
+            return outcome
+        }
         let updatedLogCandidates = outcome.allCandidates.filter { candidate in
             let currentLogDate = logsDirectoryModifiedDate(for: candidate)
             guard let priorLogDate = previousLogDates[candidate.path] else {
@@ -567,15 +622,25 @@ FnMacAssistant couldn't access Fortnite's container.
             containerDirs = []
             accessDenied = Self.isContainerPermissionError(error)
         }
-        let listed = Set(containerDirs.map(\.path))
+        var listed = Set(containerDirs.map(\.path))
+        let primaryURL = Self.primaryContainerURL
+        if !containerDirs.contains(where: { Self.isPrimaryContainer($0.path) }),
+           FileManager.default.fileExists(atPath: primaryURL.path) {
+            containerDirs.append(primaryURL)
+            listed.insert(primaryURL.path)
+        }
         containerDirs += authorizedContainers.filter { !listed.contains($0.path) }
 
         var candidates: [ContainerCandidate] = []
         for dir in containerDirs {
             let name = dir.lastPathComponent
-            guard Self.isFortniteIdentifier(name) || UUID(uuidString: name) != nil else { continue }
+            let secondaryApp = Self.isSecondaryAppContainer(name)
+            guard secondaryApp || Self.isFortniteIdentifier(name) || UUID(uuidString: name) != nil else { continue }
             do {
-                guard try Self.isFortniteContainer(dir, in: containersURL) else { continue }
+                let recognized = secondaryApp
+                    ? try Self.isRealDirectory(dir.appendingPathComponent("Data/Documents/FortniteGame", isDirectory: true))
+                    : try Self.isFortniteContainer(dir, in: containersURL)
+                guard recognized else { continue }
                 let properties = try dir.resourceValues(forKeys: [.contentModificationDateKey])
                 candidates.append(ContainerCandidate(
                     path: dir.path,
@@ -716,6 +781,8 @@ FnMacAssistant couldn't access Fortnite's container.
     }
 
     private func candidateSort(_ lhs: ContainerCandidate, _ rhs: ContainerCandidate) -> Bool {
+        let lhsPrimary = Self.isPrimaryContainer(lhs.path)
+        if lhsPrimary != Self.isPrimaryContainer(rhs.path) { return lhsPrimary }
         if lhs.dataSize == rhs.dataSize {
             return lhs.modified > rhs.modified
         }
@@ -801,22 +868,23 @@ FnMacAssistant couldn't access Fortnite's container.
         let panel = NSOpenPanel()
         panel.title = "Select Fortnite Container"
         panel.message = Self.containerAccessGuidance
-        panel.directoryURL = Self.containersFolder
+        panel.directoryURL = Self.primaryContainerExists() ? Self.primaryContainerURL : Self.containersFolder
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = "Allow Access"
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         let scoped = url.startAccessingSecurityScopedResource()
+        let suggestion = Self.isPrimaryContainer(url.path) ? nil : Self.primaryContainerSuggestion
         do {
             guard try Self.isFortniteContainer(url) else {
                 if scoped { url.stopAccessingSecurityScopedResource() }
-                showSelectionError("No Fortnite identifier or matching game data was found in this folder.")
+                showSelectionError("No Fortnite identifier or matching game data was found in this folder.", suggestion: suggestion)
                 return nil
             }
         } catch {
             if scoped { url.stopAccessingSecurityScopedResource() }
-            showSelectionError(error.localizedDescription)
+            showSelectionError(error.localizedDescription, suggestion: suggestion)
             return nil
         }
         if scoped {
@@ -828,10 +896,10 @@ FnMacAssistant couldn't access Fortnite's container.
     }
 
     @MainActor
-    private func showSelectionError(_ message: String) {
+    private func showSelectionError(_ message: String, suggestion: String? = nil) {
         let alert = NSAlert()
         alert.messageText = "Couldn’t verify the selected container"
-        alert.informativeText = message
+        alert.informativeText = [message, suggestion].compactMap { $0 }.joined(separator: "\n\n")
         alert.runModal()
     }
 }

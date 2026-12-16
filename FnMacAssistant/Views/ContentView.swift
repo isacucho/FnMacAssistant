@@ -28,6 +28,9 @@ struct ContentView: View {
     @State private var didHandlePrereleaseSheet = false
     @State private var didHandleReleaseNotesSheet = false
     @ObservedObject private var releaseChecker = AppReleaseChecker.shared
+    @ObservedObject private var releaseNotesPresenter = ReleaseNotesPresenter.shared
+    @ObservedObject private var issueReportPresenter = IssueReportPresenter.shared
+    @State private var showingReleaseNotes = false
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
     @ObservedObject private var dataManager = DataManagementManager.shared
     @ObservedObject private var patchManager = PatchManager.shared
@@ -153,12 +156,14 @@ struct ContentView: View {
             v3SetupMethod = nil
             Task {
                 await V3SetupModel.shared.refreshSetupStatus()
-                queueNextStartupSheet()
+                if !presentPendingReleaseNotes() {
+                    queueNextStartupSheet()
+                }
             }
         }) {
             V3SetupView(model: V3SetupModel.shared, initialStep: v3SetupStep, initialMethod: v3SetupMethod)
         }
-        .sheet(item: $startupSheet) { sheet in
+        .sheet(item: $startupSheet, onDismiss: { presentPendingReleaseNotes() }) { sheet in
             switch sheet {
             case .prerelease:
                 UpdatePromptSheet(
@@ -187,8 +192,8 @@ struct ContentView: View {
                         prompt: prompt,
                         suppressValue: releaseNotesSuppressBinding(for: prompt),
                         openReleases: {
+                            releaseNotesPresenter.isPresented = true
                             startupSheet = nil
-                            selection = .releases
                         },
                         installUpdate: {
                             startupSheet = nil
@@ -263,11 +268,34 @@ struct ContentView: View {
         } message: {
             Text(startupContainerDeleteErrorMessage ?? "Container action failed.")
         }
-        .sheet(isPresented: $showStartupDuplicateContainersSheet) {
+        .sheet(isPresented: $showStartupDuplicateContainersSheet, onDismiss: { presentPendingReleaseNotes() }) {
             duplicateContainersSheet
         }
-        .sheet(isPresented: $showStartupAmbiguousContainerSheet) {
+        .sheet(isPresented: $showStartupAmbiguousContainerSheet, onDismiss: { presentPendingReleaseNotes() }) {
             ambiguousContainersSheet
+        }
+        .sheet(isPresented: $showingReleaseNotes, onDismiss: {
+            releaseNotesPresenter.dismiss()
+            queueNextStartupSheet()
+        }) {
+            ReleasesView(onClose: { showingReleaseNotes = false })
+                .frame(minWidth: 620, idealWidth: 680, maxWidth: .infinity, minHeight: 520, idealHeight: 640, maxHeight: .infinity)
+                .background {
+                    Button("") { showingReleaseNotes = false }
+                        .keyboardShortcut(.cancelAction)
+                        .opacity(0)
+                        .accessibilityHidden(true)
+                }
+        }
+        .sheet(isPresented: $issueReportPresenter.isPresented) {
+            IssueReportSheet()
+        }
+        .onChange(of: releaseNotesPresenter.isPresented) { _, requested in
+            if requested {
+                presentPendingReleaseNotes()
+            } else if showingReleaseNotes {
+                showingReleaseNotes = false
+            }
         }
         .toolbar(.hidden, for: .windowToolbar)
         .toolbar(removing: .title)
@@ -332,8 +360,7 @@ struct ContentView: View {
 
     private func presentUnfinishedSetupIfNeeded() async {
         let setup = V3SetupModel.shared
-        await setup.waitUntilIdle()
-        if setup.ipaTool == nil { await setup.checkTool() }
+        await setup.ensureIPAToolChecked()
         await setup.waitUntilIdle()
         await setup.refreshSetupStatus()
         guard showUnfinishedSetup, setup.needsSetupAtLaunch else { return }
@@ -388,8 +415,16 @@ struct ContentView: View {
         )
     }
 
+    @discardableResult
+    private func presentPendingReleaseNotes() -> Bool {
+        guard releaseNotesPresenter.isPresented, !showingReleaseNotes, startupSheet == nil, !showingV3Setup,
+              !showStartupDuplicateContainersSheet, !showStartupAmbiguousContainerSheet else { return false }
+        showingReleaseNotes = true
+        return true
+    }
+
     private func queueNextStartupSheet() {
-        guard startupSheet == nil, !showingV3Setup,
+        guard startupSheet == nil, !showingV3Setup, !showingReleaseNotes, !releaseNotesPresenter.isPresented,
               !showStartupDuplicateContainersSheet, !showStartupAmbiguousContainerSheet else { return }
 
         if !didHandlePrereleaseSheet {
@@ -557,7 +592,7 @@ struct ContentView: View {
         startupContainerWasVerified = verifiedSelection
         startupSelectedContainer = selected
         startupExtraContainers = extras
-        startupSelectedExtraContainerPaths = Set(extras.map(\.path))
+        startupSelectedExtraContainerPaths = Set(extras.map(\.path).filter(FortniteContainerLocator.canDeleteDetectedContainer))
         DispatchQueue.main.async {
             showStartupDuplicateContainersSheet = true
         }
@@ -589,7 +624,9 @@ struct ContentView: View {
 
             if let selected = startupSelectedContainer {
                 containerCard(
-                    title: "Selected container (kept):",
+                    title: FortniteContainerLocator.isPrimaryContainer(selected.path)
+                        ? "\(FortniteContainerLocator.containerRoleLabel(for: selected.path)) (kept):"
+                        : "Selected container (kept):",
                     candidate: selected
                 )
             }
@@ -608,9 +645,14 @@ struct ContentView: View {
                                     }
                                 }
                             )) {
-                                Text(candidate.path)
-                                    .font(.system(size: 12, design: .monospaced))
-                                    .textSelection(.enabled)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(FortniteContainerLocator.containerRoleLabel(for: candidate.path))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(.secondary)
+                                    Text(candidate.path)
+                                        .font(.system(size: 12, design: .monospaced))
+                                        .textSelection(.enabled)
+                                }
                             }
 
                             HStack(spacing: 14) {
@@ -642,7 +684,7 @@ struct ContentView: View {
             }
         }
         .padding(20)
-        .frame(width: 640)
+        .frame(minWidth: 480, idealWidth: 640, maxWidth: 640)
     }
 
     private var ambiguousContainersSheet: some View {
@@ -737,7 +779,7 @@ struct ContentView: View {
             }
         }
         .padding(20)
-        .frame(width: 680)
+        .frame(minWidth: 480, idealWidth: 680, maxWidth: 680)
     }
 
     @ViewBuilder
@@ -903,7 +945,7 @@ private struct UpdatePromptSheet: View {
             }
         }
         .padding(24)
-        .frame(width: 420)
+        .frame(minWidth: 420, idealWidth: 420, maxWidth: 420)
     }
 }
 
@@ -932,7 +974,7 @@ private struct StartupNoticeSheet: View {
             }
         }
         .padding(24)
-        .frame(width: 430)
+        .frame(minWidth: 430, idealWidth: 430, maxWidth: 430)
     }
 }
 
@@ -985,6 +1027,6 @@ private struct ReleaseNotesPromptSheet: View {
             }
         }
         .padding(24)
-        .frame(width: 520)
+        .frame(minWidth: 480, idealWidth: 520, maxWidth: 520)
     }
 }

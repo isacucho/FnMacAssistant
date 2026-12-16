@@ -128,6 +128,7 @@ final class V3SetupModel: ObservableObject {
     @Published private(set) var outdatedIPATool: URL?
     @Published private(set) var ipaAccountError: String?
     @Published private(set) var toolStatus = "Check for IPATool to continue."
+    @Published private(set) var ipaToolChecked = false
     @Published private(set) var busy = false
     @Published var verificationRequested = false
     @Published private(set) var verificationTool = "IPATool"
@@ -264,7 +265,17 @@ final class V3SetupModel: ObservableObject {
         await refreshIPATool(selection: selection)
     }
 
+    var ipaToolSignedIn: Bool { ipaTool != nil && !email.isEmpty }
+
+    func ensureIPAToolChecked() async {
+        guard ipaTool == nil else { return }
+        await waitUntilIdle()
+        guard ipaTool == nil, !busy else { return }
+        await checkTool()
+    }
+
     private func refreshIPATool(selection: URL?) async {
+        defer { ipaToolChecked = true }
         ipaAccountError = nil
         outdatedIPATool = nil
         let stored = UserDefaults.standard.url(forKey: "v3IPAToolURL")

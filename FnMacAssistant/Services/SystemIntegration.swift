@@ -15,12 +15,12 @@ final class AppRouter: ObservableObject {
 
     func openIPA(_ url: URL) {
         pendingIPA = url
-        show(.dashboard)
+        show(.home)
     }
 
     func chooseIPA() {
         importIPARequested = true
-        show(.dashboard)
+        show(.home)
     }
 
     func show(_ section: SidebarSection) {

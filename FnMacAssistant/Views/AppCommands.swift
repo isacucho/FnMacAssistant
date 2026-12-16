@@ -20,7 +20,7 @@ struct AppCommands: Commands {
         CommandGroup(after: .toolbar) {
             Button("Show Console") { openWindow(id: "tool-console") }
                 .keyboardShortcut("l", modifiers: [.command, .option])
-            Button("Show Release Notes") { openWindow(id: "release-notes") }
+            Button("Show Release Notes") { ReleaseNotesPresenter.shared.present() }
             Divider()
         }
 
@@ -41,6 +41,7 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .help) {
             Button("FnMacAssistant FAQ") { AppRouter.shared.show(.faq) }
                 .keyboardShortcut("?", modifiers: .command)
+            Button("Report an Issue…") { IssueReportPresenter.shared.present() }
             Divider()
             Link("Discord Community", destination: URL(string: "https://discord.gg/nfEBGJBfHD")!)
             Link("FnMacAssistant on GitHub", destination: URL(string: "https://github.com/isacucho/FnMacAssistant")!)

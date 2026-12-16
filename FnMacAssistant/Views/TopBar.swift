@@ -77,32 +77,41 @@ struct TopBar: View {
     let goBack: () -> Void
     let goForward: () -> Void
 
-    var body: some View {
-        ZStack {
-            HStack(spacing: 8) {
-                BrandButton(selection: $selection)
-                HistoryButtons(
-                    canGoBack: canGoBack,
-                    canGoForward: canGoForward,
-                    goBack: goBack,
-                    goForward: goForward
-                )
-                Spacer(minLength: 0)
-                TopBarIconButton(systemImage: "terminal", help: "Show Console", isSelected: false) {
-                    openWindow(id: "tool-console")
-                }
-                TopBarIconButton(systemImage: "questionmark.circle", help: SidebarSection.faq.title, isSelected: selection == .faq) {
-                    selection = .faq
-                }
-                SettingsLink {
-                    TopBarIconLabel(systemImage: "gearshape", isSelected: false)
-                }
-                .buttonStyle(.plain)
-                .help("Settings")
-                .accessibilityLabel("Settings")
-            }
+    private let sideReserve: CGFloat = 112
 
-            TopTabBar(selection: $selection, showsReleases: showsReleases)
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                HStack(spacing: 8) {
+                    BrandButton(selection: $selection)
+                    HistoryButtons(
+                        canGoBack: canGoBack,
+                        canGoForward: canGoForward,
+                        goBack: goBack,
+                        goForward: goForward
+                    )
+                    Spacer(minLength: 0)
+                    TopBarIconButton(systemImage: "terminal", help: "Show Console", isSelected: false) {
+                        openWindow(id: "tool-console")
+                    }
+                    TopBarIconButton(systemImage: "questionmark.circle", help: SidebarSection.faq.title, isSelected: selection == .faq) {
+                        selection = .faq
+                    }
+                    SettingsLink {
+                        TopBarIconLabel(systemImage: "gearshape", isSelected: false)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Settings")
+                    .accessibilityLabel("Settings")
+                }
+
+                ViewThatFits(in: .horizontal) {
+                    TopTabBar(selection: $selection, showsReleases: showsReleases, compact: false)
+                    TopTabBar(selection: $selection, showsReleases: showsReleases, compact: true)
+                }
+                .frame(maxWidth: max(0, proxy.size.width - 2 * sideReserve))
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .padding(.leading, leadingInset)
         .padding(.trailing, 12)
@@ -276,6 +285,7 @@ struct HistoryButtons: View {
 struct TopTabBar: View {
     @Binding var selection: SidebarSection
     let showsReleases: Bool
+    var compact = false
     @ObservedObject private var setup = V3SetupModel.shared
 
     var body: some View {
@@ -284,7 +294,8 @@ struct TopTabBar: View {
                 TopTabItem(
                     section: section,
                     isSelected: selection == section,
-                    showsActivity: activity(for: section)
+                    showsActivity: activity(for: section),
+                    compact: compact
                 ) {
                     selection = section
                 }
@@ -298,7 +309,7 @@ struct TopTabBar: View {
     }
 
     private func activity(for section: SidebarSection) -> Bool {
-        section == .dashboard && setup.installationTask != nil
+        section == .home && setup.installationTask != nil
     }
 }
 
@@ -306,6 +317,7 @@ private struct TopTabItem: View {
     let section: SidebarSection
     let isSelected: Bool
     let showsActivity: Bool
+    var compact = false
     let action: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -317,9 +329,11 @@ private struct TopTabItem: View {
                 Image(systemName: section.systemImage)
                     .font(.callout.weight(.semibold))
                     .symbolRenderingMode(.hierarchical)
-                Text(section.tabTitle)
-                    .font(.body.weight(isSelected ? .semibold : .medium))
-                    .lineLimit(1)
+                if !compact {
+                    Text(section.tabTitle)
+                        .font(.body.weight(isSelected ? .semibold : .medium))
+                        .lineLimit(1)
+                }
                 if showsActivity {
                     Circle()
                         .fill(Color.accentColor)
@@ -327,7 +341,7 @@ private struct TopTabItem: View {
                 }
             }
             .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-            .padding(.horizontal, 11)
+            .padding(.horizontal, compact ? 9 : 11)
             .padding(.vertical, 5)
             .contentShape(Capsule())
             .background(

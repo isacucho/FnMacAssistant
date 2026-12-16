@@ -13,29 +13,20 @@ struct FnMacAssistantApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
     @Environment(\.openWindow) private var openWindow
-    private let windowSize = CGSize(width: 900, height: 510)
+    private let minimumWindowSize = CGSize(width: 760, height: 520)
+    private let defaultWindowSize = CGSize(width: 1000, height: 700)
 
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .frame(minWidth: windowSize.width, minHeight: windowSize.height)
+                .frame(minWidth: minimumWindowSize.width, minHeight: minimumWindowSize.height)
         }
-        .defaultSize(width: windowSize.width, height: windowSize.height)
+        .defaultSize(width: defaultWindowSize.width, height: defaultWindowSize.height)
         .windowResizability(.contentMinSize)
         .windowStyle(.hiddenTitleBar)
         .commands {
             AppCommands(sparkleUpdater: sparkleUpdater, openWindow: openWindow)
         }
-
-        Window("Release Notes", id: "release-notes") {
-            ReleasesView()
-                .frame(minWidth: 720, minHeight: 480)
-                .background(FloatingWindowConfigurator())
-        }
-        .defaultSize(width: 780, height: 540)
-        .windowResizability(.contentMinSize)
-        .defaultLaunchBehavior(.suppressed)
-        .restorationBehavior(.disabled)
 
         Window("Console", id: "tool-console") {
             ToolConsoleView()

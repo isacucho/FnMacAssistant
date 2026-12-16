@@ -28,6 +28,7 @@
 		30C9CF0C2F3BBF2900A7EE45 /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30C9CF0B2F3BBF2900A7EE45 /* UpdateChecker.swift */; };
 		30DCE0012F7E1002000D6758 /* DataManagementManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30DCE0002F7E1002000D6758 /* DataManagementManager.swift */; };
 		31B2C3012F90000100C0A002 /* CreditsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B2C3012F90000100C0A001 /* CreditsView.swift */; };
+		C9D8E7F6A5B4000000000005 /* IssueReportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9D8E7F6A5B4000000000006 /* IssueReportSheet.swift */; };
 		31B2C3012F90000100C0A004 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B2C3012F90000100C0A003 /* HomeView.swift */; };
 		F39855FA4CC6C899AAD32818 /* InstallTransaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = F38E87B533F31CB282F68B9F /* InstallTransaction.swift */; };
 		F3268501F619E1F9A36B301C /* SupportedBuilds.swift in Sources */ = {isa = PBXBuildFile; fileRef = F382797203D71434BDE71A3E /* SupportedBuilds.swift */; };
@@ -54,6 +55,7 @@
 		F351578D9E61442446767268 /* UpdatePublicKey-macbook.bin in Resources */ = {isa = PBXBuildFile; fileRef = F31E7E877E403F7232BF6DED /* UpdatePublicKey-macbook.bin */; };
 		F3B8ED49DB13C71213390CB8 /* Hammer.jpg in Resources */ = {isa = PBXBuildFile; fileRef = F34774CF3AD64817D71A4D73 /* Hammer.jpg */; };
 		A1F3E0000000000000000001 /* FeedbackLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F3E0000000000000000002 /* FeedbackLink.swift */; };
+		C9D8E7F6A5B4000000000003 /* IssueReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9D8E7F6A5B4000000000004 /* IssueReport.swift */; };
 		32C641722F95000100C0A001 /* FortniteCatalogService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32C641722F95000100C0A002 /* FortniteCatalogService.swift */; };
 		98A0CCDDEEFF000000000101 /* V3DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000001 /* V3DashboardView.swift */; };
 		98A0CCDDEEFF000000000102 /* V3IPATool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000002 /* V3IPATool.swift */; };
@@ -62,6 +64,8 @@
 		98A0CCDDEEFF000000000105 /* V3ToolDownload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000005 /* V3ToolDownload.swift */; };
 		98A0CCDDEEFF000000000106 /* V3Sideloading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000006 /* V3Sideloading.swift */; };
 		98A0CCDDEEFF000000000107 /* V3SetupModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000007 /* V3SetupModel.swift */; };
+		B7C1D2E3F4A5000000000001 /* ReleaseNotesPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C1D2E3F4A5000000000002 /* ReleaseNotesPresenter.swift */; };
+		C9D8E7F6A5B4000000000001 /* IssueReportPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9D8E7F6A5B4000000000002 /* IssueReportPresenter.swift */; };
 		98A0CCDDEEFF000000000998 /* V3InstallController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000999 /* V3InstallController.swift */; };
 		98A0CCDDEEFF000000000108 /* V3SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000008 /* V3SetupView.swift */; };
 		98A0CCDDEEFF000000000109 /* V3TweakSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000009 /* V3TweakSelectionView.swift */; };
@@ -100,6 +104,7 @@
 		30C9CF0B2F3BBF2900A7EE45 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
 		30DCE0002F7E1002000D6758 /* DataManagementManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataManagementManager.swift; sourceTree = "<group>"; };
 		31B2C3012F90000100C0A001 /* CreditsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreditsView.swift; sourceTree = "<group>"; };
+		C9D8E7F6A5B4000000000006 /* IssueReportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueReportSheet.swift; sourceTree = "<group>"; };
 		31B2C3012F90000100C0A003 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		F38E87B533F31CB282F68B9F /* InstallTransaction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallTransaction.swift; sourceTree = "<group>"; };
 		F382797203D71434BDE71A3E /* SupportedBuilds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportedBuilds.swift; sourceTree = "<group>"; };
@@ -126,6 +131,7 @@
 		F31E7E877E403F7232BF6DED /* UpdatePublicKey-macbook.bin */ = {isa = PBXFileReference; lastKnownFileType = file; path = "UpdatePublicKey-macbook.bin"; sourceTree = "<group>"; };
 		F34774CF3AD64817D71A4D73 /* Hammer.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Hammer.jpg; sourceTree = "<group>"; };
 		A1F3E0000000000000000002 /* FeedbackLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackLink.swift; sourceTree = "<group>"; };
+		C9D8E7F6A5B4000000000004 /* IssueReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueReport.swift; sourceTree = "<group>"; };
 		32C641722F95000100C0A002 /* FortniteCatalogService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FortniteCatalogService.swift; sourceTree = "<group>"; };
 		98A0CCDDEEFF000000000001 /* V3DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3DashboardView.swift; sourceTree = "<group>"; };
 		98A0CCDDEEFF000000000002 /* V3IPATool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3IPATool.swift; sourceTree = "<group>"; };
@@ -134,6 +140,8 @@
 		98A0CCDDEEFF000000000005 /* V3ToolDownload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3ToolDownload.swift; sourceTree = "<group>"; };
 		98A0CCDDEEFF000000000006 /* V3Sideloading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3Sideloading.swift; sourceTree = "<group>"; };
 		98A0CCDDEEFF000000000007 /* V3SetupModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3SetupModel.swift; sourceTree = "<group>"; };
+		B7C1D2E3F4A5000000000002 /* ReleaseNotesPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseNotesPresenter.swift; sourceTree = "<group>"; };
+		C9D8E7F6A5B4000000000002 /* IssueReportPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueReportPresenter.swift; sourceTree = "<group>"; };
 		98A0CCDDEEFF000000000999 /* V3InstallController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3InstallController.swift; sourceTree = "<group>"; };
 		98A0CCDDEEFF000000000008 /* V3SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3SetupView.swift; sourceTree = "<group>"; };
 		98A0CCDDEEFF000000000009 /* V3TweakSelectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3TweakSelectionView.swift; sourceTree = "<group>"; };
@@ -200,6 +208,8 @@
 			isa = PBXGroup;
 			children = (
 				98A0CCDDEEFF000000000007 /* V3SetupModel.swift */,
+				B7C1D2E3F4A5000000000002 /* ReleaseNotesPresenter.swift */,
+				C9D8E7F6A5B4000000000002 /* IssueReportPresenter.swift */,
 				98A0CCDDEEFF000000000999 /* V3InstallController.swift */,
 				B7F0A00100000000000000A1 /* IPAFetcher.swift */,
 			);
@@ -218,6 +228,7 @@
 				98A0CCDDEEFF000000000009 /* V3TweakSelectionView.swift */,
 				98A0CCDDEEFF000000000008 /* V3SetupView.swift */,
 				31B2C3012F90000100C0A001 /* CreditsView.swift */,
+				C9D8E7F6A5B4000000000006 /* IssueReportSheet.swift */,
 				31B2C3012F90000100C0A003 /* HomeView.swift */,
 				F31F78A30AB133B9A8E555ED /* TopBar.swift */,
 				A1C0FFEE00000000000000B1 /* AppCommands.swift */,
@@ -253,6 +264,7 @@
 				A1C0FFEE00000000000000A1 /* SystemIntegration.swift */,
 				3008A9202EBD309200647857 /* FileHelper.swift */,
 				A1F3E0000000000000000002 /* FeedbackLink.swift */,
+				C9D8E7F6A5B4000000000004 /* IssueReport.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -427,6 +439,8 @@
 				98A0CCDDEEFF000000000109 /* V3TweakSelectionView.swift in Sources */,
 				98A0CCDDEEFF000000000108 /* V3SetupView.swift in Sources */,
 				98A0CCDDEEFF000000000107 /* V3SetupModel.swift in Sources */,
+				B7C1D2E3F4A5000000000001 /* ReleaseNotesPresenter.swift in Sources */,
+				C9D8E7F6A5B4000000000001 /* IssueReportPresenter.swift in Sources */,
 				98A0CCDDEEFF000000000998 /* V3InstallController.swift in Sources */,
 				B7F0A00100000000000000B1 /* IPAFetcher.swift in Sources */,
 				98A0CCDDEEFF000000000105 /* V3ToolDownload.swift in Sources */,
@@ -440,6 +454,7 @@
 				98A0CCDDEEFF000000000101 /* V3DashboardView.swift in Sources */,
 				98A0CCDDEEFF0000000001F2 /* ToolConsoleView.swift in Sources */,
 				31B2C3012F90000100C0A002 /* CreditsView.swift in Sources */,
+				C9D8E7F6A5B4000000000005 /* IssueReportSheet.swift in Sources */,
 				31B2C3012F90000100C0A004 /* HomeView.swift in Sources */,
 				307BD8BE2F33D7B100FB5A9C /* FAQView.swift in Sources */,
 				3008A9112EBD2FCC00647857 /* FnMacAssistantApp.swift in Sources */,
@@ -467,6 +482,7 @@
 				308A54742EC78BFC00D136F6 /* FortniteContainerLocator.swift in Sources */,
 				3008A9212EBD30AE00647857 /* FileHelper.swift in Sources */,
 				A1F3E0000000000000000001 /* FeedbackLink.swift in Sources */,
+				C9D8E7F6A5B4000000000003 /* IssueReport.swift in Sources */,
 				30B103A12F7D2A7B00C4A1F1 /* FortniteContainerWriteGuard.swift in Sources */,
 				30C9CF0C2F3BBF2900A7EE45 /* UpdateChecker.swift in Sources */,
 				32C641722F95000100C0A001 /* FortniteCatalogService.swift in Sources */,

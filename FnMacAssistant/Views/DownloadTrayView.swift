@@ -4,11 +4,8 @@ struct DownloadTrayView: View {
     @ObservedObject private var installer = InstallerService.shared
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
     @ObservedObject private var setup = V3SetupModel.shared
-    @Environment(\.openWindow) private var openWindow
     @State private var isExpanded = true
     @State private var showingCredits = false
-
-    private var feedbackURL: URL? { FeedbackLink.newIssueURL }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -95,7 +92,7 @@ struct DownloadTrayView: View {
                 Spacer()
 
                 Button {
-                    openWindow(id: "release-notes")
+                    ReleaseNotesPresenter.shared.present()
                 } label: {
                     Text("FnMacAssistant \(sparkleUpdater.currentVersion)")
                         .font(.system(size: 11, weight: .medium))
@@ -107,17 +104,18 @@ struct DownloadTrayView: View {
                 .buttonStyle(.plain)
                 .help("Show release notes")
 
-                if let feedbackURL {
-                    Link(destination: feedbackURL) {
-                        Label("Give feedback", systemImage: "paperplane")
-                            .font(.system(size: 11, weight: .semibold))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 3)
-                            .background(Color.accentColor.opacity(0.16), in: Capsule())
-                            .foregroundColor(.accentColor)
-                    }
-                    .buttonStyle(.plain)
+                Button {
+                    IssueReportPresenter.shared.present()
+                } label: {
+                    Label("Give feedback", systemImage: "paperplane")
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3)
+                        .background(Color.accentColor.opacity(0.16), in: Capsule())
+                        .foregroundColor(.accentColor)
                 }
+                .buttonStyle(.plain)
+                .help("Report an issue on GitHub")
             }
         }
         .padding(.horizontal, 14)

@@ -32,6 +32,7 @@ struct SettingsView: View {
                 Text("Manage Fortnite setup, tools, storage locations, notifications, and updates.")
                     .font(.system(size: 14))
                     .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 VStack(alignment: .leading, spacing: 16) {
                     glassSection { V3PreferencesView(category: .setup) }
@@ -100,49 +101,51 @@ struct SettingsView: View {
 
                             Divider()
 
-                            HStack(spacing: 12) {
+                            AdaptiveRow(spacing: 12) {
+                                HStack(spacing: 12) {
 
-                                Button("Find Automatically") {
-                                    let outcome = containerLocator.detectContainerOutcome()
+                                    Button("Find Automatically") {
+                                        let outcome = containerLocator.detectContainerOutcome()
 
-                                    if outcome.accessDenied {
-                                        showContainerAccessAlert = true
-                                    } else if let result = containerLocator.locateContainerWithDetails() {
-                                        containerLocator.cachedPath = result.selected.path
-                                        autoSelectedContainer = result.selected
-                                        extraContainers = result.additional
-                                        selectedExtraContainerPaths = Set(result.additional.map(\.path))
-                                        showExtraContainersSheet = !result.additional.isEmpty
-                                    } else {
-                                        NotificationCenter.default.post(
-                                            name: FortniteContainerLocator.requestAutoDetectionNotification,
-                                            object: nil
-                                        )
-                                    }
-                                }
-                                Button("Select Manually…") {
-                                    let panel = NSOpenPanel()
-                                    panel.title = "Select Fortnite Container Folder"
-                                    panel.canChooseDirectories = true
-                                    panel.canChooseFiles = false
-                                    panel.allowsMultipleSelection = false
-                                    panel.directoryURL = FileManager.default
-                                        .homeDirectoryForCurrentUser
-                                        .appendingPathComponent("Library/Containers")
-
-                                    panel.begin { response in
-                                        if response == .OK, let url = panel.url {
-                                            containerLocator.manuallySetContainer(path: url.path)
+                                        if outcome.accessDenied {
+                                            showContainerAccessAlert = true
+                                        } else if let result = containerLocator.locateContainerWithDetails() {
+                                            containerLocator.cachedPath = result.selected.path
+                                            autoSelectedContainer = result.selected
+                                            extraContainers = result.additional
+                                            selectedExtraContainerPaths = Set(result.additional.map(\.path).filter(FortniteContainerLocator.canDeleteDetectedContainer))
+                                            showExtraContainersSheet = !result.additional.isEmpty
+                                        } else {
+                                            NotificationCenter.default.post(
+                                                name: FortniteContainerLocator.requestAutoDetectionNotification,
+                                                object: nil
+                                            )
                                         }
                                     }
-                                }
+                                    Button("Select Manually…") {
+                                        let panel = NSOpenPanel()
+                                        panel.title = "Select Fortnite Container Folder"
+                                        panel.canChooseDirectories = true
+                                        panel.canChooseFiles = false
+                                        panel.allowsMultipleSelection = false
+                                        panel.directoryURL = FortniteContainerLocator.primaryContainerExists()
+                                            ? FortniteContainerLocator.primaryContainerURL
+                                            : FortniteContainerLocator.containersFolder
 
-                                Button(role: .destructive) {
-                                    containerLocator.resetContainer()
-                                } label: {
-                                    Text("Reset")
+                                        panel.begin { response in
+                                            if response == .OK, let url = panel.url {
+                                                containerLocator.manuallySetContainer(path: url.path)
+                                            }
+                                        }
+                                    }
+
+                                    Button(role: .destructive) {
+                                        containerLocator.resetContainer()
+                                    } label: {
+                                        Text("Reset")
+                                    }
                                 }
-                                Spacer()
+                            } trailing: {
                                 Button("Show in Finder") {
                                     if let path = containerLocator.cachedPath {
                                         let url = URL(fileURLWithPath: path, isDirectory: true)
@@ -161,7 +164,7 @@ struct SettingsView: View {
                             .font(.headline)
 
                             Text("""
-FnMacAssistant notifies you when a Dashboard install, sideload, or download finishes or fails, and when a new Fortnite version is listed in the App Store.
+FnMacAssistant notifies you when an install, sideload, or download finishes or fails, and when a new Fortnite version is listed in the App Store.
 You can disable them at any time.
 """)
                             .font(.system(size: 13))
@@ -197,7 +200,7 @@ You can disable them at any time.
                                 .pickerStyle(.menu)
                                 .controlSize(.small)
                                 .labelsHidden()
-                                .frame(width: 180)
+                                .frame(minWidth: 120, idealWidth: 180, maxWidth: 180)
                             }
                     }
                 }
@@ -220,15 +223,13 @@ You can disable them at any time.
                                     .foregroundColor(.orange)
                             }
 
-                            HStack(alignment: .top, spacing: 16) {
+                            AdaptiveRow(spacing: 16) {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Toggle("Automatically check for updates", isOn: autoCheckBinding)
                                     Toggle("Automatically download updates", isOn: autoDownloadBinding)
                                         .disabled(!sparkleUpdater.automaticallyChecksForUpdates)
                                 }
-
-                                Spacer()
-
+                            } trailing: {
                                 HStack(spacing: 8) {
                                     Text("Update Channel")
                                         .font(.system(size: 12))
@@ -241,7 +242,7 @@ You can disable them at any time.
                                     .pickerStyle(.menu)
                                     .controlSize(.small)
                                     .labelsHidden()
-                                    .frame(width: 110)
+                                    .frame(minWidth: 90, idealWidth: 110, maxWidth: 110)
                                 }
                             }
 
@@ -274,7 +275,9 @@ You can disable them at any time.
                     Spacer()
                 }
             }
+            .frame(maxWidth: 900, alignment: .leading)
             .padding(24)
+            .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
         .onAppear {
@@ -303,14 +306,16 @@ You can disable them at any time.
                 Text("Multiple Fortnite Containers Found")
                     .font(.title3.weight(.semibold))
 
-                Text("FnMacAssistant automatically selected the container with the largest size. Do you want to delete the other detected containers?")
+                Text("FnMacAssistant automatically selected \(FortniteContainerLocator.primaryContainerIdentifier) when it exists, otherwise the container with the largest size. Do you want to delete the other detected containers?")
                     .font(.system(size: 13))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let selected = autoSelectedContainer {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Selected container (kept):")
+                        Text(FortniteContainerLocator.isPrimaryContainer(selected.path)
+                             ? "\(FortniteContainerLocator.containerRoleLabel(for: selected.path)) (kept):"
+                             : "Selected container (kept):")
                             .font(.subheadline.weight(.semibold))
                             .foregroundColor(.secondary)
                         Text(selected.path)
@@ -348,9 +353,14 @@ You can disable them at any time.
                                         }
                                     }
                                 )) {
-                                    Text(candidate.path)
-                                        .font(.system(size: 12, design: .monospaced))
-                                        .textSelection(.enabled)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(FortniteContainerLocator.containerRoleLabel(for: candidate.path))
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundColor(.secondary)
+                                        Text(candidate.path)
+                                            .font(.system(size: 12, design: .monospaced))
+                                            .textSelection(.enabled)
+                                    }
                                 }
 
                                 HStack(spacing: 14) {
@@ -382,7 +392,7 @@ You can disable them at any time.
                 }
             }
             .padding(20)
-            .frame(width: 640)
+            .frame(minWidth: 480, idealWidth: 640, maxWidth: 640)
         }
         .alert("Delete Failed", isPresented: Binding(
             get: { deleteExtrasErrorMessage != nil },

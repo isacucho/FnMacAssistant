@@ -82,7 +82,7 @@ struct V3PreferencesView: View {
         .task {
             if category == .unfairPlay { await model.refreshEnrollment() }
             if category == .setup { await model.refreshSetupStatus() }
-            if category == .ipaTool, model.ipaTool == nil { await model.checkTool() }
+            if category == .ipaTool { await model.ensureIPAToolChecked() }
         }
         .task(id: settingsTool.flatMap(model.toolURL)) {
             if let tool = settingsTool { await model.checkDownloadOwnership(tool) }
@@ -154,11 +154,21 @@ struct V3PreferencesView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .textSelection(.enabled)
+                    if model.ipaToolSignedIn {
+                        Label("Signed in and ready", systemImage: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.green)
+                    }
                 }
-                Spacer()
-                Button("IPATool Setup…") { openSetup(.appleAccount) }
-                    .buttonStyle(.borderedProminent)
-                    .fixedSize()
+                Spacer(minLength: 8)
+                if model.ipaToolSignedIn {
+                    Button("IPATool Setup…") { openSetup(.appleAccount) }
+                        .fixedSize()
+                } else {
+                    Button("IPATool Setup…") { openSetup(.appleAccount) }
+                        .buttonStyle(.borderedProminent)
+                        .fixedSize()
+                }
                 if !model.email.isEmpty {
                     Menu {
                         Button("Switch Account…") { confirmingAccountChange = true }
@@ -419,7 +429,7 @@ struct V3SetupView: View {
             }
         }
         .padding(24)
-        .frame(width: 580)
+        .frame(minWidth: 480, idealWidth: 580, maxWidth: 580)
         .interactiveDismissDisabled(model.busy || scanning || model.downloadingSidelight)
         .task(id: step) {
             if step == .appleAccount && model.ipaTool == nil { await model.checkTool() }
@@ -724,6 +734,10 @@ struct V3SetupView: View {
                     }
                 )) {
                     VStack(alignment: .leading) {
+                        let primary = FortniteContainerLocator.isPrimaryContainer(candidate.path)
+                        Text(FortniteContainerLocator.containerRoleLabel(for: candidate.path))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(primary ? Color.accentColor : Color.secondary)
                         Text(candidate.path)
                             .lineLimit(2)
                             .truncationMode(.middle)
@@ -745,7 +759,10 @@ struct V3SetupView: View {
                 Button("Select Fortnite Container…") {
                     guard let url = FortniteContainerLocator.shared.chooseFortniteContainer() else { return }
                     guard previousInstallation?.includes(url.lastPathComponent) == true else {
-                        scanMessage = "That container doesn’t belong to the previous installation method."
+                        let suggestion = FortniteContainerLocator.isPrimaryContainer(url.path)
+                            ? nil : FortniteContainerLocator.primaryContainerSuggestion
+                        scanMessage = (["That container doesn’t belong to the previous installation method."]
+                            + [suggestion].compactMap { $0 }).joined(separator: " ")
                         return
                     }
                     scan()
@@ -904,7 +921,7 @@ private struct V3UnfairPlaySetupSheet: View {
             }
         }
         .padding(24)
-        .frame(width: 540)
+        .frame(minWidth: 480, idealWidth: 540, maxWidth: 540)
         .fixedSize(horizontal: false, vertical: true)
         .interactiveDismissDisabled(model.busy)
     }
@@ -1146,7 +1163,7 @@ private struct AccountVerification: ViewModifier {
                     }
                 }
                 .padding(24)
-                .frame(width: 400)
+                .frame(minWidth: 360, idealWidth: 400, maxWidth: 400)
                 .interactiveDismissDisabled()
             }
     }
@@ -1165,7 +1182,7 @@ private struct IPAToolSheet: View {
                 .disabled(model.busy)
         }
         .padding(24)
-        .frame(width: 560)
+        .frame(minWidth: 480, idealWidth: 560, maxWidth: 560)
         .interactiveDismissDisabled(model.busy)
         .modifier(AccountVerification(model: model))
         .task { if model.ipaTool == nil { await model.checkTool() } }

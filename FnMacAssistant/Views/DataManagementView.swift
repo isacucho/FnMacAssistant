@@ -42,6 +42,7 @@ struct DataManagementView: View {
                         .font(.system(size: 12, design: .monospaced))
                         .foregroundColor(.secondary)
                         .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text("Fortnite container not set. Choose it in Settings first.")
                         .font(.system(size: 13))
@@ -67,8 +68,9 @@ struct DataManagementView: View {
                 }
 
             }
-            .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(24)
+            .frame(maxWidth: .infinity)
         }
         .onAppear {
             manager.refreshAll()
@@ -189,7 +191,7 @@ Then return here and continue.
                 }
             }
             .padding(20)
-            .frame(width: 480)
+            .frame(minWidth: 480, idealWidth: 480, maxWidth: 480)
         }
         .sheet(isPresented: $showMoveProgressPopup) {
             VStack(alignment: .leading, spacing: 12) {
@@ -229,7 +231,7 @@ Then return here and continue.
                 }
             }
             .padding(20)
-            .frame(width: 560)
+            .frame(minWidth: 480, idealWidth: 560, maxWidth: 560)
             .interactiveDismissDisabled(manager.isMovingData)
         }
         .sheet(isPresented: $showDeleteGameDataConfirmationPopup) {
@@ -262,7 +264,7 @@ Then return here and continue.
                 }
             }
             .padding(20)
-            .frame(width: 520)
+            .frame(minWidth: 480, idealWidth: 520, maxWidth: 520)
         }
     }
 
@@ -279,16 +281,14 @@ Then return here and continue.
             Toggle("Show individual bundles", isOn: $showIndividualBundles)
 
             if showIndividualBundles {
-                let columns = categoryMasonryColumns(categories: manager.categories, columnCount: 2)
-
-                HStack(alignment: .top, spacing: 10) {
-                    ForEach(columns.indices, id: \.self) { columnIndex in
-                        VStack(spacing: 10) {
-                            ForEach(columns[columnIndex]) { category in
-                                categoryCard(category: category, showItems: true)
-                            }
+                ViewThatFits(in: .horizontal) {
+                    masonryRow(columnCount: 4)
+                    masonryRow(columnCount: 3)
+                    masonryRow(columnCount: 2)
+                    VStack(spacing: 10) {
+                        ForEach(manager.categories) { category in
+                            categoryCard(category: category, showItems: true)
                         }
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
                     }
                 }
             } else {
@@ -320,21 +320,20 @@ Then return here and continue.
                         HStack {
                             Text(map.name)
                                 .font(.system(size: 12))
-                            Spacer()
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
                         }
                     }
                     .toggleStyle(.checkbox)
                 }
             }
 
-            HStack(spacing: 10) {
+            AdaptiveRow {
                 Button("Refresh") {
                     manager.refreshAll()
                 }
                 .buttonStyle(.bordered)
-
-                Spacer()
-
+            } trailing: {
                 Button(role: .destructive) {
                     showDeleteSelectionAlert = true
                 } label: {
@@ -347,21 +346,21 @@ Then return here and continue.
 
             Divider()
 
-            HStack(spacing: 10) {
-                Button("Import Archive") {
-                    importArchive()
+            AdaptiveRow {
+                HStack(spacing: 10) {
+                    Button("Import Archive") {
+                        importArchive()
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(manager.isArchiveOperationInProgress)
+
+                    Button("Create Archive") {
+                        showCreateArchivePrompt = true
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(manager.currentContainerPath == nil || manager.isArchiveOperationInProgress)
                 }
-                .buttonStyle(.bordered)
-                .disabled(manager.isArchiveOperationInProgress)
-
-                Button("Create Archive") {
-                    showCreateArchivePrompt = true
-                }
-                .buttonStyle(.bordered)
-                .disabled(manager.currentContainerPath == nil || manager.isArchiveOperationInProgress)
-
-                Spacer()
-
+            } trailing: {
                 Button(role: .destructive) {
                     didConfirmDeleteFortnite = false
                     showDeleteGameDataConfirmationPopup = true
@@ -396,6 +395,7 @@ Then return here and continue.
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundColor(.secondary)
                 .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
 
             if let redirectedStatusText {
                 Text(redirectedStatusText)
@@ -406,6 +406,7 @@ Then return here and continue.
             Text("Important: You must have the tweak installed so Fortnite can access your custom game-data location.")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(.orange)
+                .fixedSize(horizontal: false, vertical: true)
 
             Text("Before moving files: open Fortnite, press 'P', navigate to the tab labed 🔗, click on the 'Select Fortnite data Folder' button, select the same folder, then return here.")
                 .font(.system(size: 12))
@@ -421,7 +422,7 @@ Then return here and continue.
                     }
                 }
                 .prominentActionButton()
-                .frame(width: 220, alignment: .leading)
+                .fixedSize()
                 .disabled(manager.currentContainerPath == nil || manager.isMovingData)
 
                 Spacer()
@@ -456,6 +457,7 @@ Then return here and continue.
                 Text("Manage installed bundles and storage path")
                     .font(.caption)
                     .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer()
@@ -646,7 +648,8 @@ Then return here and continue.
                 HStack {
                     Text(category.title)
                         .font(.system(size: 13, weight: .semibold))
-                    Spacer()
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
                     Text(ByteCountFormatter.string(fromByteCount: Int64(category.totalSizeBytes), countStyle: .file))
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
@@ -671,6 +674,8 @@ Then return here and continue.
                         HStack {
                             Text(item.name)
                                 .font(.system(size: 12, design: .monospaced))
+                                .lineLimit(2)
+                                .truncationMode(.middle)
                             Spacer()
                             Text(ByteCountFormatter.string(fromByteCount: Int64(item.sizeBytes), countStyle: .file))
                                 .font(.system(size: 11))
@@ -685,6 +690,20 @@ Then return here and continue.
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func masonryRow(columnCount: Int) -> some View {
+        let columns = categoryMasonryColumns(categories: manager.categories, columnCount: columnCount)
+        return HStack(alignment: .top, spacing: 10) {
+            ForEach(columns.indices, id: \.self) { columnIndex in
+                VStack(spacing: 10) {
+                    ForEach(columns[columnIndex]) { category in
+                        categoryCard(category: category, showItems: true)
+                    }
+                }
+                .frame(minWidth: 300, maxWidth: .infinity, alignment: .topLeading)
+            }
+        }
     }
 
     private func categoryMasonryColumns(

@@ -22,6 +22,7 @@ final class V3InstallController: ObservableObject {
     @Published var message: String?
     @Published private(set) var archiveBusy = false
     @Published private(set) var needsUnfairPlaySetup = false
+    @Published var pendingTweakPrompt = false
 
     private var cancellables = Set<AnyCancellable>()
 
@@ -67,6 +68,7 @@ final class V3InstallController: ObservableObject {
     }
 
     let releaseLoadingMessage = "Fetching current App Store version…"
+    let ipaToolLoadingMessage = "Checking IPATool…"
 
     var canInstall: Bool { installUnavailableReason == nil }
 
@@ -84,9 +86,16 @@ final class V3InstallController: ObservableObject {
             if source == nil && setup.unfairPlay == nil { return "Set up UnfairPlay to decrypt App Store downloads." }
             guard setup.sidelight != nil else { return "Install or choose Sidelight in Setup." }
         }
-        guard source != nil || (setup.publicVersion != nil && setup.ipaTool != nil && !setup.email.isEmpty) else {
+        guard source == nil else { return nil }
+        if setup.ipaTool == nil {
+            if !setup.ipaToolChecked || setup.busy { return ipaToolLoadingMessage }
+            if setup.outdatedIPATool != nil { return "Update IPATool in Settings or import an IPA." }
+            return "Install IPATool in Settings or import an IPA."
+        }
+        if setup.email.isEmpty { return "Sign in to IPATool in Settings or import an IPA." }
+        if setup.publicVersion == nil {
             if setup.checkingRelease { return releaseLoadingMessage }
-            return "Import an IPA or sign in to IPATool to download Fortnite."
+            return "Couldn’t read the App Store version. Check again or import an IPA."
         }
         return nil
     }
@@ -149,6 +158,11 @@ final class V3InstallController: ObservableObject {
             setup.installationStatus = "Downloading the standalone Python runtime…"
             return try await V3ToolDownload().installTweakPython(to: V3TweakPython.managedDirectory) { _ in }
         }
+    }
+
+    func applyPostInstallTweaks() {
+        pendingTweakPrompt = false
+        if canUpdateInstalledTweaks { updateInstalledTweaks() }
     }
 
     func updateInstalledTweaks() {
@@ -217,6 +231,7 @@ final class V3InstallController: ObservableObject {
     func startInstall() {
         guard canInstall, setup.installationTask == nil else { return }
         needsUnfairPlaySetup = false
+        pendingTweakPrompt = false
         if setup.method == .exportIPA {
             startExport()
             return
@@ -281,6 +296,7 @@ final class V3InstallController: ObservableObject {
                     }
                     refreshInstalledVersion()
                     setup.installationStatus = "Installed Fortnite \(prepared.metadata.version) with Direct Install."
+                    pendingTweakPrompt = true
                     return
                 }
                 let patchDirectory = prepared.url.deletingLastPathComponent()
@@ -314,6 +330,7 @@ final class V3InstallController: ObservableObject {
                 setup.recordSideload(installed)
                 refreshInstalledVersion()
                 setup.installationStatus = "Installed and patched Fortnite \(installed.version)."
+                pendingTweakPrompt = true
             } catch is CancellationError {
                 setup.installationStatus = "Installation canceled."
             } catch {
