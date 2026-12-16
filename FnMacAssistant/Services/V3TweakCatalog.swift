@@ -199,6 +199,11 @@ actor V3TweakCatalog {
             let (data, response) = try await session.data(for: apiRequest)
             guard let http = response as? HTTPURLResponse else { return fallback }
             if http.statusCode == 304 { return fallback }
+            if http.statusCode == 404 || http.statusCode == 410 {
+                defaults.removeObject(forKey: Self.bypassReleaseKey)
+                defaults.removeObject(forKey: Self.bypassETagKey)
+                return .unavailable
+            }
             guard Self.validResponse(response), data.count <= Self.maximumManifestBytes else { return fallback }
             let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
             guard release.draft != true, release.prerelease != true else { return .unavailable }
