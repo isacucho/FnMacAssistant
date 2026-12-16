@@ -62,6 +62,7 @@
 		98A0CCDDEEFF000000000105 /* V3ToolDownload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000005 /* V3ToolDownload.swift */; };
 		98A0CCDDEEFF000000000106 /* V3Sideloading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000006 /* V3Sideloading.swift */; };
 		98A0CCDDEEFF000000000107 /* V3SetupModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000007 /* V3SetupModel.swift */; };
+		98A0CCDDEEFF000000000998 /* V3InstallController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000999 /* V3InstallController.swift */; };
 		98A0CCDDEEFF000000000108 /* V3SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000008 /* V3SetupView.swift */; };
 		98A0CCDDEEFF000000000109 /* V3TweakSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000009 /* V3TweakSelectionView.swift */; };
 		98A0CCDDEEFF00000000010A /* V3IPAExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF00000000000A /* V3IPAExport.swift */; };
@@ -133,6 +134,7 @@
 		98A0CCDDEEFF000000000005 /* V3ToolDownload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3ToolDownload.swift; sourceTree = "<group>"; };
 		98A0CCDDEEFF000000000006 /* V3Sideloading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3Sideloading.swift; sourceTree = "<group>"; };
 		98A0CCDDEEFF000000000007 /* V3SetupModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3SetupModel.swift; sourceTree = "<group>"; };
+		98A0CCDDEEFF000000000999 /* V3InstallController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3InstallController.swift; sourceTree = "<group>"; };
 		98A0CCDDEEFF000000000008 /* V3SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3SetupView.swift; sourceTree = "<group>"; };
 		98A0CCDDEEFF000000000009 /* V3TweakSelectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3TweakSelectionView.swift; sourceTree = "<group>"; };
 		98A0CCDDEEFF00000000000A /* V3IPAExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3IPAExport.swift; sourceTree = "<group>"; };
@@ -198,6 +200,7 @@
 			isa = PBXGroup;
 			children = (
 				98A0CCDDEEFF000000000007 /* V3SetupModel.swift */,
+				98A0CCDDEEFF000000000999 /* V3InstallController.swift */,
 				B7F0A00100000000000000A1 /* IPAFetcher.swift */,
 			);
 			path = ViewModels;
@@ -424,6 +427,7 @@
 				98A0CCDDEEFF000000000109 /* V3TweakSelectionView.swift in Sources */,
 				98A0CCDDEEFF000000000108 /* V3SetupView.swift in Sources */,
 				98A0CCDDEEFF000000000107 /* V3SetupModel.swift in Sources */,
+				98A0CCDDEEFF000000000998 /* V3InstallController.swift in Sources */,
 				B7F0A00100000000000000B1 /* IPAFetcher.swift in Sources */,
 				98A0CCDDEEFF000000000105 /* V3ToolDownload.swift in Sources */,
 				98A0CCDDEEFF000000000104 /* V3TweakCatalog.swift in Sources */,

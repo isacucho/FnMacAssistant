@@ -300,6 +300,7 @@ struct ContentView: View {
                 selection = resolvedStartupSection
             }
 
+            RemoteBanner.shared.start()
             await presentUnfinishedSetupIfNeeded()
             await ipaFetcher.fetchAvailableIPAs()
             queueNextStartupSheet()
@@ -309,10 +310,6 @@ struct ContentView: View {
             await performStartupContainerDetectionIfNeeded()
             performStartupDataPathCheck()
             await monitorExternalDriveDisconnects()
-        }
-        .task {
-            let setup = V3SetupModel.shared
-            if setup.ipaTool == nil && !setup.busy { await setup.checkTool() }
         }
         .task {
             while !Task.isCancelled {
@@ -335,10 +332,13 @@ struct ContentView: View {
 
     private func presentUnfinishedSetupIfNeeded() async {
         let setup = V3SetupModel.shared
+        await setup.waitUntilIdle()
+        if setup.ipaTool == nil { await setup.checkTool() }
+        await setup.waitUntilIdle()
         await setup.refreshSetupStatus()
-        guard showUnfinishedSetup, !setup.completed else { return }
+        guard showUnfinishedSetup, setup.needsSetupAtLaunch else { return }
         if setup.method == nil {
-            v3SetupStep = nil
+            v3SetupStep = .welcome
             v3SetupMethod = nil
         } else if setup.method == .exportIPA && setup.email.isEmpty {
             v3SetupStep = .appleAccount

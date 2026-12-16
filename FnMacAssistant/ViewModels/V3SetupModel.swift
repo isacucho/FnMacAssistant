@@ -65,6 +65,46 @@ final class V3SetupModel: ObservableObject {
         await validateStoredUnfairPlay()
         await refreshEnrollment()
         if method == .sideloading { await checkSidelightSession() }
+        acknowledgeSetupIfComplete()
+    }
+
+    private static let acknowledgedSetupKey = "v3SetupAcknowledgedComplete"
+
+    var setupFingerprint: String? {
+        guard let method else { return nil }
+        return [method.rawValue, email.lowercased(), unfairPlay?.standardizedFileURL.path ?? "",
+                method == .sideloading ? sidelight?.standardizedFileURL.path ?? "" : ""].joined(separator: "|")
+    }
+
+    var setupAcknowledged: Bool {
+        guard let fingerprint = setupFingerprint else { return false }
+        return UserDefaults.standard.string(forKey: Self.acknowledgedSetupKey) == fingerprint
+    }
+
+    var durableRequirementsMet: Bool {
+        guard let method else { return false }
+        if method == .exportIPA && email.isEmpty { return false }
+        if needsEnrollment && (unfairPlay == nil || enrollmentPresence == .missing) { return false }
+        if method == .sideloading && sidelight == nil { return false }
+        return true
+    }
+
+    var needsSetupAtLaunch: Bool {
+        if completed { return false }
+        return !(setupAcknowledged && durableRequirementsMet)
+    }
+
+    func acknowledgeSetupIfComplete() {
+        guard completed, let fingerprint = setupFingerprint else { return }
+        UserDefaults.standard.set(fingerprint, forKey: Self.acknowledgedSetupKey)
+    }
+
+    func waitUntilIdle() async {
+        var attempts = 0
+        while busy && attempts < 300 {
+            attempts += 1
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
     @Published private(set) var verifiedEnrollment = UserDefaults.standard.url(forKey: "v3VerifiedUnfairPlayURL") != nil
     @Published var installationTask: Task<Void, Never>?

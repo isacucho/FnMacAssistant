@@ -7,18 +7,13 @@ struct HomeView: View {
     @ObservedObject private var setup = V3SetupModel.shared
     @ObservedObject private var installer = InstallerService.shared
     @ObservedObject private var banner = RemoteBanner.shared
+    @ObservedObject private var controller = V3InstallController.shared
     @Environment(\.scenePhase) private var scenePhase
-    @State private var installation: V3Sideloading.Installation?
     @State private var copiedCreatorCode = false
 
     private let creditColumns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
 
-    private enum HeroAction {
-        case working(String, Double?)
-        case install
-        case update(String)
-        case play
-    }
+    private var installation: V3Sideloading.Installation? { controller.installation }
 
     var body: some View {
         GeometryReader { proxy in
@@ -36,7 +31,7 @@ struct HomeView: View {
         }
         .task {
             refreshInstallation()
-            await banner.refresh()
+            banner.start()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshInstallation() }
@@ -55,36 +50,38 @@ struct HomeView: View {
     }
 
     private func refreshInstallation() {
-        installation = V3Sideloading.installed()
+        controller.refreshInstalledVersion()
         installer.refreshInstallState()
-        setup.reconcileInstalledMethod()
     }
 
     private var availableUpdate: String? {
-        guard let installed = installation?.version, let latest = setup.publicVersion,
-              AppReleaseChecker.compareVersions(installed, latest) == .orderedAscending else { return nil }
-        return latest
-    }
-
-    private var heroAction: HeroAction {
-        if setup.installationTask != nil {
-            return .working(setup.installationStatus ?? "Working…", setup.installationProgress)
-        }
-        guard installation != nil else { return .install }
-        if let latest = availableUpdate { return .update(latest) }
-        return .play
+        if case .updateAvailable(_, let latest) = controller.state { return latest }
+        return nil
     }
 
     private var heroSubtitle: String {
-        guard let installation else {
-            return setup.completed
-                ? "Fortnite isn’t installed yet. Install it from the Dashboard."
-                : "Play Fortnite on your Apple silicon Mac. Finish setup in the Dashboard to install it."
+        switch controller.state {
+        case .busy(let status, _):
+            return status
+        case .notInstalled:
+            if setup.method == nil {
+                return "Play Fortnite on your Apple silicon Mac. Choose an installation method in Setup to install it."
+            }
+            if let reason = controller.installUnavailableReason { return reason }
+            return "Fortnite isn’t installed yet. Install it with \(setup.method?.title ?? "your selected method")."
+        case .updateAvailable(let installed, let latest):
+            return "Version \(installed) installed · \(latest) is available on the App Store"
+        case .ready(let version):
+            return "Version \(version) · Ready to play"
         }
-        if let latest = availableUpdate {
-            return "Version \(installation.version) installed · \(latest) is available on the App Store"
+    }
+
+    private func performInstall() {
+        guard setup.method != nil, controller.canInstall else {
+            selection = .dashboard
+            return
         }
-        return "Version \(installation.version) · Ready to play"
+        controller.runPrimaryAction()
     }
 
     private func heroSection(height: CGFloat) -> some View {
@@ -120,7 +117,7 @@ struct HomeView: View {
 
                 HStack(spacing: 10) {
                     heroButton
-                    if case .update = heroAction {
+                    if case .updateAvailable = controller.state {
                         secondaryButton("Play", systemImage: "play.fill", action: play)
                     }
                     if installation != nil {
@@ -153,23 +150,20 @@ struct HomeView: View {
 
     @ViewBuilder
     private var heroButton: some View {
-        switch heroAction {
-        case .working(let status, let progress):
+        switch controller.state {
+        case .busy(let status, let progress):
             HStack(spacing: 10) {
                 primaryButton(progress.map { "\(status) \(Int(($0 * 100).rounded()))%" } ?? status,
                               systemImage: "hourglass", enabled: false) {}
                 secondaryButton("View Progress", systemImage: "square.stack.3d.up.fill") { selection = .dashboard }
             }
-        case .install:
-            primaryButton(setup.completed ? "Install Fortnite" : "Set Up and Install",
-                          systemImage: "square.and.arrow.down.on.square.fill") {
-                selection = .dashboard
-            }
-        case .update(let latest):
-            primaryButton("Update to \(latest)", systemImage: "arrow.down.circle.fill") {
-                selection = .dashboard
-            }
-        case .play:
+        case .notInstalled:
+            primaryButton(setup.method == nil ? "Set Up and Install" : controller.installActionTitle,
+                          systemImage: setup.method == .exportIPA ? "square.and.arrow.up" : "square.and.arrow.down.on.square.fill",
+                          action: performInstall)
+        case .updateAvailable(_, let latest):
+            primaryButton("Update to \(latest)", systemImage: "arrow.down.circle.fill", action: performInstall)
+        case .ready:
             primaryButton("Play", systemImage: "play.fill", action: play)
         }
     }
@@ -212,7 +206,7 @@ struct HomeView: View {
         HStack(alignment: .top, spacing: 14) {
             statusCard("Installed", icon: "internaldrive",
                        value: installation?.version ?? "Not installed",
-                       detail: installation == nil ? "Install Fortnite from the Dashboard" : setup.installedMethodLabel)
+                       detail: installation == nil ? "Use Install above or the Dashboard" : setup.installedMethodLabel)
             statusCard("App Store", icon: "arrow.down.circle",
                        value: setup.publicVersion ?? (setup.checkingRelease ? "Checking…" : "Unknown"),
                        detail: setup.releaseStatus ?? (availableUpdate != nil ? "Update available" : "Latest version available"))
@@ -331,8 +325,33 @@ final class RemoteBanner: ObservableObject {
     static let shared = RemoteBanner()
 
     static let manifestURL = URL(string: "https://isacucho.github.io/FnMacAssistant/banner.json")!
+    private static let periodicInterval: TimeInterval = 3 * 3600
+    private static let activationInterval: TimeInterval = 15 * 60
+
+    private enum Key {
+        static let manifestETag = "bannerManifestETag"
+        static let manifestModified = "bannerManifestLastModified"
+        static let imageURL = "bannerImageURL"
+        static let imageETag = "bannerImageETag"
+        static let imageModified = "bannerImageLastModified"
+        static let lastCheck = "bannerLastCheck"
+    }
 
     @Published private(set) var image: NSImage?
+
+    private let defaults = UserDefaults.standard
+    private var started = false
+    private var refreshing = false
+    private var periodicTask: Task<Void, Never>?
+    private var cancellables = Set<AnyCancellable>()
+
+    private let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForRequest = 20
+        return URLSession(configuration: configuration)
+    }()
 
     private let cacheURL: URL = {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -345,15 +364,84 @@ final class RemoteBanner: ObservableObject {
         }
     }
 
-    func refresh() async {
-        guard let (manifestData, _) = try? await URLSession.shared.data(from: Self.manifestURL),
-              let manifest = try? JSONDecoder().decode(BannerManifest.self, from: manifestData),
-              let imageURL = URL(string: manifest.url), imageURL.scheme == "https",
-              let (imageData, _) = try? await URLSession.shared.data(from: imageURL),
-              let loaded = NSImage(data: imageData) else { return }
+    func start() {
+        guard !started else { return }
+        started = true
+        Task { await refresh(force: true) }
+        periodicTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(Self.periodicInterval))
+                guard !Task.isCancelled else { return }
+                await self?.refresh(force: true)
+            }
+        }
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in Task { await self?.refresh(force: false) } }
+            .store(in: &cancellables)
+        V3SetupModel.shared.$publicVersion
+            .compactMap { $0 }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in Task { await self?.refresh(force: true) } }
+            .store(in: &cancellables)
+    }
+
+    func refresh(force: Bool) async {
+        guard !refreshing else { return }
+        if !force, let last = defaults.object(forKey: Key.lastCheck) as? Date,
+           Date().timeIntervalSince(last) < Self.activationInterval {
+            return
+        }
+        refreshing = true
+        defer { refreshing = false }
+
+        var manifestRequest = URLRequest(url: Self.manifestURL)
+        if image != nil, defaults.string(forKey: Key.imageURL) != nil {
+            conditionalHeaders(&manifestRequest, etag: Key.manifestETag, modified: Key.manifestModified)
+        }
+        guard let (manifestData, manifestResponse) = try? await session.data(for: manifestRequest),
+              let manifestHTTP = manifestResponse as? HTTPURLResponse else { return }
+        defaults.set(Date(), forKey: Key.lastCheck)
+
+        let imageURL: URL
+        if manifestHTTP.statusCode == 304, let stored = defaults.string(forKey: Key.imageURL).flatMap(URL.init(string:)) {
+            imageURL = stored
+        } else {
+            guard manifestHTTP.statusCode == 200,
+                  let manifest = try? JSONDecoder().decode(BannerManifest.self, from: manifestData),
+                  let url = URL(string: manifest.url), url.scheme == "https" else { return }
+            store(manifestHTTP, etag: Key.manifestETag, modified: Key.manifestModified)
+            imageURL = url
+        }
+
+        let sameImage = defaults.string(forKey: Key.imageURL) == imageURL.absoluteString && image != nil
+        var imageRequest = URLRequest(url: imageURL)
+        if sameImage {
+            conditionalHeaders(&imageRequest, etag: Key.imageETag, modified: Key.imageModified)
+        }
+        guard let (imageData, imageResponse) = try? await session.data(for: imageRequest),
+              let imageHTTP = imageResponse as? HTTPURLResponse else { return }
+        if imageHTTP.statusCode == 304, sameImage { return }
+        guard imageHTTP.statusCode == 200, let loaded = NSImage(data: imageData) else { return }
 
         try? FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? imageData.write(to: cacheURL, options: .atomic)
+        defaults.set(imageURL.absoluteString, forKey: Key.imageURL)
+        store(imageHTTP, etag: Key.imageETag, modified: Key.imageModified)
         image = loaded
+    }
+
+    private func conditionalHeaders(_ request: inout URLRequest, etag: String, modified: String) {
+        if let value = defaults.string(forKey: etag) {
+            request.setValue(value, forHTTPHeaderField: "If-None-Match")
+        }
+        if let value = defaults.string(forKey: modified) {
+            request.setValue(value, forHTTPHeaderField: "If-Modified-Since")
+        }
+    }
+
+    private func store(_ response: HTTPURLResponse, etag: String, modified: String) {
+        defaults.set(response.value(forHTTPHeaderField: "ETag"), forKey: etag)
+        defaults.set(response.value(forHTTPHeaderField: "Last-Modified"), forKey: modified)
     }
 }
