@@ -185,6 +185,7 @@ final class V3InstallController: ObservableObject {
                     setup.installationStatus = tweaks.status ?? "The tweak catalogue could not be loaded."
                     return
                 }
+                if let warning = tweaks.sourceWarning { tweakAutoUpdateStatus = warning }
                 let selection = selectedTweaks
                 guard !selection.contains(where: { $0.kind == .binaryPatch }) else {
                     setup.installationStatus = V3InstallFailure.unsupportedBinaryPatch.localizedDescription
@@ -274,6 +275,7 @@ final class V3InstallController: ObservableObject {
         await tweaks.refresh()
         guard !tweaks.tweaks.isEmpty, setup.installationTask == nil else { return }
         defaults.set(Date(), forKey: AutoUpdateKey.lastCheck)
+        if let warning = tweaks.sourceWarning { tweakAutoUpdateStatus = warning }
         let selection = selectedTweaks
         guard !selection.isEmpty, !selection.contains(where: { $0.kind == .binaryPatch }) else { return }
         guard let installed = installedTweakVersions else {

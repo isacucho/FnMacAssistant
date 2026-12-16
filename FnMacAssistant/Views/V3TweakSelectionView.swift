@@ -55,6 +55,7 @@ final class V3TweakSelection: ObservableObject {
     @Published private(set) var tweaks: [V3Tweak] = []
     @Published private(set) var selected = Set<String>()
     @Published private(set) var status: String?
+    @Published private(set) var sourceWarning: String?
     private var overrides: [String: Bool] = [:]
     private var overridesKey: String?
     // Old preferences lack a source. Honor opt-outs without transferring consent.
@@ -87,6 +88,7 @@ final class V3TweakSelection: ObservableObject {
                     $0.isSelectedByDefault)
             }.map(\.id))
             status = snapshot.isCached ? "Showing the last saved catalog." : nil
+            sourceWarning = snapshot.sourceWarning
             if tweaks.isEmpty {
                 status = snapshot.isCached ? "The saved catalog is empty." : "The catalog is empty."
             }

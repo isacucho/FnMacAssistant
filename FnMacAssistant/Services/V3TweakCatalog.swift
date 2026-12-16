@@ -23,6 +23,12 @@ struct V3Tweak: Decodable, Identifiable, Sendable, Equatable {
     let requiresSubstrate: Bool?
     let selectedByDefault: Bool?
     let deselectionWarning: String?
+    var rawDylib = false
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, description, version, revision, kind, downloadURL, sha256, authors
+        case requiresSubstrate, selectedByDefault, deselectionWarning
+    }
 
     var isSelectedByDefault: Bool {
         kind == .dylib && (essentialDeselectWarning != nil || selectedByDefault == true)
@@ -53,6 +59,7 @@ actor V3TweakCatalog {
     struct Snapshot: Sendable {
         let tweaks: [V3Tweak]
         let isCached: Bool
+        var sourceWarning: String? = nil
     }
 
     enum CatalogError: LocalizedError {
@@ -68,7 +75,7 @@ actor V3TweakCatalog {
             case .invalidManifest:
                 return "The tweak catalog could not be validated."
             case .invalidArtifact(let name):
-                return "The download for \(name) did not match the catalog."
+                return "The download for \(name) did not match its published checksum."
             case .invalidBundleLayout(let name):
                 return "The ZIP for \(name) must contain its declared files at the root or inside one folder."
             }
@@ -102,7 +109,131 @@ actor V3TweakCatalog {
         self.mirror = mirror
     }
 
+    static let bypassID = "FnMacBypass"
+    static let bypassReleaseAPI = URL(string: "https://api.github.com/repos/AlexGRDev/FnMacBypass-Releases/releases/latest")!
+    private static let bypassETagKey = "v3FnMacBypassReleaseETag"
+    private static let bypassReleaseKey = "v3FnMacBypassRelease"
+
+    private struct GitHubRelease: Decodable {
+        struct Asset: Decodable {
+            let name: String
+            let browserDownloadURL: URL
+
+            private enum CodingKeys: String, CodingKey {
+                case name
+                case browserDownloadURL = "browser_download_url"
+            }
+        }
+
+        let tagName: String
+        let draft: Bool?
+        let prerelease: Bool?
+        let assets: [Asset]
+
+        private enum CodingKeys: String, CodingKey {
+            case tagName = "tag_name"
+            case draft, prerelease, assets
+        }
+    }
+
+    private struct BypassRelease: Codable {
+        let version: String
+        let downloadURL: URL
+        let sha256: String
+    }
+
+    private enum BypassReleaseResult {
+        case verified(BypassRelease)
+        case unverified(String)
+        case unavailable
+    }
+
     func refresh() async throws -> Snapshot {
+        let snapshot = try await refreshCatalogue()
+        try Task.checkCancellation()
+        let result = await latestBypassRelease()
+        try Task.checkCancellation()
+        switch result {
+        case .unavailable:
+            return snapshot
+        case .unverified(let warning):
+            return Snapshot(tweaks: snapshot.tweaks, isCached: snapshot.isCached, sourceWarning: warning)
+        case .verified(let release):
+            var tweaks = snapshot.tweaks
+            let base = tweaks.first { $0.id == Self.bypassID }
+            let tweak = V3Tweak(
+                id: Self.bypassID,
+                name: base?.name ?? "FnMac Bypass",
+                description: base?.description ?? "Helps Fortnite download game assets and load into matches on Mac.",
+                version: release.version,
+                revision: nil,
+                kind: .dylib,
+                downloadURL: release.downloadURL,
+                sha256: release.sha256,
+                authors: base?.authors ?? ["AlexGRDev"],
+                requiresSubstrate: base?.requiresSubstrate ?? false,
+                selectedByDefault: base?.selectedByDefault,
+                deselectionWarning: base?.deselectionWarning,
+                rawDylib: true
+            )
+            if let index = tweaks.firstIndex(where: { $0.id == Self.bypassID }) {
+                tweaks[index] = tweak
+            } else {
+                tweaks.append(tweak)
+            }
+            return Snapshot(tweaks: tweaks, isCached: snapshot.isCached)
+        }
+    }
+
+    private func latestBypassRelease() async -> BypassReleaseResult {
+        let defaults = UserDefaults.standard
+        let cached = defaults.data(forKey: Self.bypassReleaseKey)
+            .flatMap { try? JSONDecoder().decode(BypassRelease.self, from: $0) }
+        var apiRequest = request(for: Self.bypassReleaseAPI)
+        apiRequest.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        let fallback: BypassReleaseResult = cached.map { .verified($0) } ?? .unavailable
+        if cached != nil, let etag = defaults.string(forKey: Self.bypassETagKey) {
+            apiRequest.setValue(etag, forHTTPHeaderField: "If-None-Match")
+        }
+        do {
+            let (data, response) = try await session.data(for: apiRequest)
+            guard let http = response as? HTTPURLResponse else { return fallback }
+            if http.statusCode == 304 { return fallback }
+            guard Self.validResponse(response), data.count <= Self.maximumManifestBytes else { return fallback }
+            let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
+            guard release.draft != true, release.prerelease != true else { return .unavailable }
+            var version = release.tagName
+            if version.first == "V" || version.first == "v" { version.removeFirst() }
+            guard !version.isEmpty, version.utf8.allSatisfy({ (48...57).contains($0) || $0 == 46 }) else {
+                return .unavailable
+            }
+            let assetName = "FnMacBypass-V\(version).dylib"
+            guard let dylib = release.assets.first(where: { $0.name == assetName }),
+                  Self.isHTTPS(dylib.browserDownloadURL) else { return .unavailable }
+            let warning = "FnMacBypass \(version) on GitHub has no valid published checksum, so it was not installed. The installed tweak was kept."
+            guard let checksumAsset = release.assets.first(where: { $0.name == assetName + ".sha256" }),
+                  Self.isHTTPS(checksumAsset.browserDownloadURL) else { return .unverified(warning) }
+            let (checksumData, checksumResponse) = try await session.data(for: request(for: checksumAsset.browserDownloadURL))
+            guard Self.validResponse(checksumResponse), checksumData.count <= 4096,
+                  let token = String(decoding: checksumData, as: UTF8.self)
+                      .split(whereSeparator: { $0.isWhitespace }).first.map({ String($0).lowercased() }),
+                  Self.validDigest(token) else { return .unverified(warning) }
+            let resolved = BypassRelease(version: version, downloadURL: dylib.browserDownloadURL, sha256: token)
+            if let encoded = try? JSONEncoder().encode(resolved) {
+                defaults.set(encoded, forKey: Self.bypassReleaseKey)
+            }
+            if let etag = http.value(forHTTPHeaderField: "ETag"), !etag.isEmpty {
+                defaults.set(etag, forKey: Self.bypassETagKey)
+            } else {
+                defaults.removeObject(forKey: Self.bypassETagKey)
+            }
+            return .verified(resolved)
+        } catch {
+            return fallback
+        }
+    }
+
+    private func refreshCatalogue() async throws -> Snapshot {
         let cacheKey = Self.hexDigest(Data(primary.absoluteString.utf8))
         let cacheURL = cacheDirectory.appendingPathComponent("\(cacheKey).json")
         nextRefreshID += 1
@@ -187,6 +318,13 @@ actor V3TweakCatalog {
     }
 
     private func unpack(_ data: Data, archive: URL, for tweak: V3Tweak) async throws -> [URL] {
+        if tweak.rawDylib {
+            let folder = archive.deletingLastPathComponent().appendingPathComponent("Files")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let output = folder.appendingPathComponent("\(tweak.id).dylib")
+            try data.write(to: output, options: .atomic)
+            return [output]
+        }
         // Original catalogs provided a single dylib directly.
         if tweak.version == nil, tweak.kind == .dylib {
             let output = archive.deletingLastPathComponent().appendingPathComponent(tweak.sha256.lowercased() + ".dylib")
