@@ -183,7 +183,7 @@ nonisolated enum V3DirectInstall {
             let result = try command("/usr/bin/codesign", ["--force", "--sign", "-", "--timestamp=none", file.path], log: log)
             guard result.status == 0 else { throw DirectInstallError(message: "Could not sign \(dylib.name). " + result.log) }
         }
-        try updateFrameAdapter(in: staged, scratch: scratch, log: log)
+        try updateFrameAdapter(in: staged, log: log)
         try migrateInstallReport(from: staged)
         let legacyNotices = staged.appendingPathComponent("FnMacAssistantThirdPartyNotices", isDirectory: true)
         if try V3InstallTransaction.entry(legacyNotices) != nil { try fm.removeItem(at: legacyNotices) }
@@ -226,9 +226,19 @@ nonisolated enum V3DirectInstall {
         for url in reports { try fm.removeItem(at: url) }
     }
 
-    private static func updateFrameAdapter(in app: URL, scratch: URL, log: URL) throws {
-        let resources = try expandResources(in: scratch)
-        let bundled = resources.appendingPathComponent("Adapters").appendingPathComponent(frameAdapterName)
+    static func bundledAdapter(named name: String) throws -> URL {
+        guard let frameworks = Bundle.main.privateFrameworksURL else {
+            throw DirectInstallError(message: "The app’s Frameworks directory is missing.")
+        }
+        let adapter = frameworks.appendingPathComponent(name)
+        guard fm.fileExists(atPath: adapter.path) else {
+            throw DirectInstallError(message: "The bundled compatibility adapter \(name) is missing.")
+        }
+        return adapter
+    }
+
+    private static func updateFrameAdapter(in app: URL, log: URL) throws {
+        let bundled = try bundledAdapter(named: frameAdapterName)
         let data = try Data(contentsOf: bundled)
         let digest = DirectInstallResources.hash(data)
         guard var info = installationInfo(in: app) else {
@@ -869,7 +879,7 @@ nonisolated enum V3Compatibility {
         // These adapters already target macOS. Preserve their load commands and sign them with the game.
         var frameAdapterDigest: String?
         for name in V3AdapterLoader.names {
-            let source = resources.appendingPathComponent("Adapters").appendingPathComponent(name)
+            let source = try V3DirectInstall.bundledAdapter(named: name)
             let target = frameworks.appendingPathComponent(name)
             guard !fm.fileExists(atPath: target.path) else {
                 throw fail("The IPA already contains \(name). Import an IPA without Direct Install adapters.")

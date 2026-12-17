@@ -63,9 +63,31 @@
 		F1D1EC710000000000000004 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = F1D1EC700000000000000004 /* LICENSE */; };
 		F3C3733A7A66F0D87E961D17 /* DownloadTrayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F38E337BDE8DF4C79D75C434 /* DownloadTrayView.swift */; };
 		F3D38E5FE94A1B0592F14E98 /* TopBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = F31F78A30AB133B9A8E555ED /* TopBar.swift */; };
+		F1D1EC720000000000000004 /* FnMacMemoryCompat.dylib in Embed Compatibility Adapters */ = {isa = PBXBuildFile; fileRef = F1D1EC720000000000000001 /* FnMacMemoryCompat.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		F1D1EC720000000000000005 /* FnMacAudioCompat.dylib in Embed Compatibility Adapters */ = {isa = PBXBuildFile; fileRef = F1D1EC720000000000000002 /* FnMacAudioCompat.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		F1D1EC720000000000000006 /* FnMacFrameCompat.dylib in Embed Compatibility Adapters */ = {isa = PBXBuildFile; fileRef = F1D1EC720000000000000003 /* FnMacFrameCompat.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		F1D1EC720000000000000000 /* Embed Compatibility Adapters */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				F1D1EC720000000000000004 /* FnMacMemoryCompat.dylib in Embed Compatibility Adapters */,
+				F1D1EC720000000000000005 /* FnMacAudioCompat.dylib in Embed Compatibility Adapters */,
+				F1D1EC720000000000000006 /* FnMacFrameCompat.dylib in Embed Compatibility Adapters */,
+			);
+			name = "Embed Compatibility Adapters";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		F1D1EC720000000000000001 /* FnMacMemoryCompat.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = FnMacMemoryCompat.dylib; path = Adapters/FnMacMemoryCompat.dylib; sourceTree = "<group>"; };
+		F1D1EC720000000000000002 /* FnMacAudioCompat.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = FnMacAudioCompat.dylib; path = Adapters/FnMacAudioCompat.dylib; sourceTree = "<group>"; };
+		F1D1EC720000000000000003 /* FnMacFrameCompat.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = FnMacFrameCompat.dylib; path = Adapters/FnMacFrameCompat.dylib; sourceTree = "<group>"; };
 		3008A90B2EBD2FCC00647857 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		3008A90D2EBD2FCC00647857 /* FnMacAssistantApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FnMacAssistantApp.swift; sourceTree = "<group>"; };
 		3008A9202EBD309200647857 /* FileHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileHelper.swift; sourceTree = "<group>"; };
@@ -155,6 +177,9 @@
 				3008A9142EBD2FD100647857 /* Models */,
 				3008A90B2EBD2FCC00647857 /* Assets.xcassets */,
 				F1D1EC700000000000000003 /* DirectInstallResources.zip */,
+				F1D1EC720000000000000001 /* FnMacMemoryCompat.dylib */,
+				F1D1EC720000000000000002 /* FnMacAudioCompat.dylib */,
+				F1D1EC720000000000000003 /* FnMacFrameCompat.dylib */,
 				F1D1EC700000000000000004 /* LICENSE */,
 				3008A90D2EBD2FCC00647857 /* FnMacAssistantApp.swift */,
 				3050F8D42F58FBF4003AD138 /* FnMac.icon */,
@@ -250,6 +275,7 @@
 				3008A8EA2EBD2D8800647857 /* Sources */,
 				3008A8EB2EBD2D8800647857 /* Frameworks */,
 				3008A8EC2EBD2D8800647857 /* Resources */,
+				F1D1EC720000000000000000 /* Embed Compatibility Adapters */,
 			);
 			buildRules = (
 			);
@@ -514,7 +540,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = Q662HCB3TY;
 				ENABLE_APP_INTENTS_METADATA_GENERATION = NO;
@@ -537,7 +563,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.1;
-				MARKETING_VERSION = 3.0.0;
+				MARKETING_VERSION = 3.0.0b1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.isacucho.FnMacAssistant;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -564,12 +590,12 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				AUTOMATION_APPLE_EVENTS = NO;
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Developer ID Application";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_TEAM = Q662HCB3TY;
+				DEVELOPMENT_TEAM = P76J6DKTHL;
 				ENABLE_APP_INTENTS_METADATA_GENERATION = NO;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -590,7 +616,8 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.1;
-				MARKETING_VERSION = 3.0.0;
+				MARKETING_VERSION = 3.0.0b1;
+				OTHER_CODE_SIGN_FLAGS = "--timestamp";
 				PRODUCT_BUNDLE_IDENTIFIER = com.isacucho.FnMacAssistant;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
