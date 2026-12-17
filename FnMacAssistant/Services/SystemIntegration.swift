@@ -234,13 +234,13 @@ struct OpenHomeIntent: AppIntent {
 }
 
 struct OpenDashboardIntent: AppIntent {
-    static var title: LocalizedStringResource = "Open Fortnite Dashboard"
-    static var description = IntentDescription("Opens FnMacAssistant on the Dashboard.")
+    static var title: LocalizedStringResource = "Open Fortnite Tweaks"
+    static var description = IntentDescription("Opens FnMacAssistant on the Tweaks tab.")
     static var openAppWhenRun = true
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        AppRouter.shared.show(.dashboard)
+        AppRouter.shared.show(.tweaks)
         return .result()
     }
 }
@@ -264,9 +264,9 @@ struct FnMacAppShortcuts: AppShortcutsProvider {
         )
         AppShortcut(
             intent: OpenDashboardIntent(),
-            phrases: ["Open the Fortnite dashboard in \(.applicationName)"],
-            shortTitle: "Fortnite Dashboard",
-            systemImageName: "square.stack.3d.up.fill"
+            phrases: ["Open the Fortnite tweaks in \(.applicationName)"],
+            shortTitle: "Fortnite Tweaks",
+            systemImageName: "slider.horizontal.3"
         )
     }
 }

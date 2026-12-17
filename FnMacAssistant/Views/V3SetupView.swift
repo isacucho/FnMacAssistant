@@ -526,7 +526,7 @@ struct V3SetupView: View {
     private var chooseTweaks: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Choose Tweaks").font(.title.bold())
-            Text("Choose the tweaks to include with your installation or IPA export. You can browse the catalogue and change your selection later in the Dashboard.")
+            Text("Choose the tweaks to include with your installation or IPA export. You can browse the catalogue and change your selection later on the Tweaks tab.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             V3TweakSelectionView(model: tweaks, method: selectedMethod)

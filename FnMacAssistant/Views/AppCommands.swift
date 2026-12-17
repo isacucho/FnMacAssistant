@@ -74,7 +74,7 @@ private struct FortniteCommands: View {
             .disabled(!installed)
         Divider()
         Button("Home") { AppRouter.shared.show(.home) }
-        Button("Dashboard") { AppRouter.shared.show(.dashboard) }
+        Button("Tweaks") { AppRouter.shared.show(.tweaks) }
     }
 }
 

@@ -100,8 +100,8 @@ struct ContentView: View {
                     switch selection {
                     case .home:
                         HomeView(selection: $selection)
-                    case .dashboard:
-                        V3DashboardView()
+                    case .tweaks:
+                        V3TweaksView()
                     case .updateAssistant:
                         UpdateAssistantView()
                     case .gameAssets:
@@ -863,7 +863,7 @@ private enum PendingContainerWorkflow: String {
 
 enum SidebarSection: String, CaseIterable, Identifiable {
     case home
-    case dashboard
+    case tweaks
     case patch
     case updateAssistant
     case gameAssets
@@ -872,7 +872,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case faq
     case settings
 
-    static let tabs: [SidebarSection] = [.home, .dashboard, .dataManagement]
+    static let tabs: [SidebarSection] = [.home, .tweaks, .dataManagement]
     static let storageKey = "startupSidebarSection"
 
     var id: String { rawValue }
@@ -884,6 +884,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     }
 
     static func startupSection(from raw: String) -> SidebarSection {
+        if raw == "dashboard" { return .tweaks }
         guard let section = SidebarSection(rawValue: raw), section.isStartupSelectable else { return .home }
         return section
     }
@@ -892,8 +893,8 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .home:
             return "Home"
-        case .dashboard:
-            return "Dashboard"
+        case .tweaks:
+            return "Tweaks"
         case .updateAssistant:
             return "Update Assistant"
         case .gameAssets:
@@ -926,8 +927,8 @@ enum SidebarSection: String, CaseIterable, Identifiable {
             return "house.fill"
         case .releases:
             return "list.bullet.rectangle.portrait.fill"
-        case .dashboard:
-            return "square.stack.3d.up.fill"
+        case .tweaks:
+            return "slider.horizontal.3"
         case .updateAssistant:
             return "arrow.triangle.2.circlepath"
         case .gameAssets:

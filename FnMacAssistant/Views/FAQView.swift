@@ -22,26 +22,26 @@ struct FAQView: View {
 - macOS 15.1 or later. Beta versions of macOS are usually not supported.
 - An Apple ID to download Fortnite from the App Store or to sideload. Installing a decrypted IPA you already have with **Direct Install** doesn’t need one.
 
-Open **Setup…** in the **Dashboard** to choose an installation method and get the tools it needs.
+Open **Setup…** on **Home** to choose an installation method and get the tools it needs.
 """
         ),
         FAQItem(
             category: .start,
             question: "Which IPA and tweaks should I use?",
             answer: """
-In the **Dashboard**, the **IPA** menu chooses the source:
+On **Home**, the **IPA** menu chooses the source:
 - **Latest from the App Store**: downloads the current version with IPATool and decrypts it with UnfairPlay.
 - **Saved IPA**: a copy you saved earlier with **Save This IPA for Reinstalling**.
 - **Choose IPA File…**: a decrypted IPA you already have. You can also drop an IPA on the window or press **Command + O**.
 
-The tweak list in the Dashboard comes from the FnMacAssistant catalogue. The recommended tweaks are selected by default; FnMacTweak adds pointer lock with Left Option, a 120 FPS option, graphics presets and the P options menu.
+The **Tweaks** tab lists tweaks from the FnMacAssistant catalogue. The recommended tweaks are selected by default; FnMacTweak adds pointer lock with Left Option, a 120 FPS option, graphics presets and the P options menu.
 """
         ),
         FAQItem(
             category: .start,
             question: "How do I install Fortnite?",
             answer: """
-1. Open the **Dashboard** and click **Setup…** to choose an installation method:
+1. Open **Home** and click **Setup…** to choose an installation method:
    - **Direct Install**: prepares Fortnite for this Mac and signs it locally.
    - **Sideload**: signs with your Apple ID through Sidelight.
    - **Export IPA**: creates a patched IPA for external signing tools.
@@ -54,7 +54,7 @@ The tweak list in the Dashboard comes from the FnMacAssistant catalogue. The rec
             category: .start,
             question: "How do I update Fortnite?",
             answer: """
-The **Dashboard** shows the installed version next to the latest App Store version. When a newer one is available, choose **Latest from the App Store** (or a newer IPA file) and click **Install** again. Your game data is kept.
+**Home** shows the installed version next to the latest App Store version. When a newer one is available, choose **Latest from the App Store** (or a newer IPA file) and click **Install** again. Your game data is kept.
 
 Sideloaded copies: install the new IPA with the same Apple ID you used before.
 
@@ -88,7 +88,7 @@ This happens with sideloaded copies. Free Apple ID signing expires after 7 days.
 3. Open Fortnite once and let it close by itself.
 4. Apply the patch in FnMacAssistant, then open Fortnite again.
 
-Copies installed with **Direct Install** in the Dashboard are signed on your Mac and don’t expire.
+Copies installed with **Direct Install** are signed on your Mac and don’t expire.
 """
         ),
         FAQItem(
@@ -128,7 +128,7 @@ A new container is usually created only when you sideload with a different Apple
             category: .gameplay,
             question: "Keyboard and mouse don’t work well, or the cursor disappears.",
             answer: """
-Install with **FnMacTweak** selected in the Dashboard’s tweak list:
+Install with **FnMacTweak** selected in the **Tweaks** tab:
 - Press **Left Option** to lock or unlock the pointer.
 - Press **P** to open the options menu, for example to change mouse sensitivity.
 

@@ -174,15 +174,15 @@ struct HomeView: View {
             heroStatus
 
             Button {
-                selection = .dashboard
+                selection = .tweaks
             } label: {
-                Text("Open Dashboard")
+                Text("Open Tweaks")
                     .font(.system(size: 12, weight: .semibold))
                     .underline()
                     .foregroundStyle(.white.opacity(0.85))
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Opens the Dashboard with versions and tweaks")
+            .accessibilityHint("Opens the tweak catalogue")
         }
         .padding(24)
         .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .bottomLeading)
@@ -246,7 +246,6 @@ struct HomeView: View {
             if let updates = controller.availableTweakUpdates {
                 primaryButton("Update Tweaks", systemImage: "arrow.triangle.2.circlepath") {
                     controller.applyAvailableTweakUpdates()
-                    if controller.message != nil { selection = .dashboard }
                 }
                 .help(updates)
             } else {
@@ -473,7 +472,7 @@ struct HomeView: View {
             HStack(spacing: 10) {
                 Button("Open FAQ") { selection = .faq }
                     .buttonStyle(.bordered)
-                Button("Open Dashboard") { selection = .dashboard }
+                Button("Open Tweaks") { selection = .tweaks }
                     .buttonStyle(.bordered)
             }
         }
