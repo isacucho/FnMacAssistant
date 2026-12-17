@@ -20,7 +20,7 @@ struct AppCommands: Commands {
         CommandGroup(after: .toolbar) {
             Button("Show Console") { openWindow(id: "tool-console") }
                 .keyboardShortcut("l", modifiers: [.command, .option])
-            Button("Show Release Notes") { ReleaseNotesPresenter.shared.present() }
+            Button("Release Notes") { ReleaseNotesPresenter.shared.present() }
             Divider()
         }
 
@@ -62,10 +62,10 @@ private struct InstallFromFileCommand: View {
 }
 
 private struct FortniteCommands: View {
-    @ObservedObject private var installer = InstallerService.shared
+    @ObservedObject private var controller = V3InstallController.shared
 
     var body: some View {
-        let installed = installer.installKind.appURL != nil
+        let installed = controller.installation != nil || SystemIntegration.shared.installedAppURL != nil
         Button("Play Fortnite") { SystemIntegration.shared.playFortnite() }
             .keyboardShortcut("p", modifiers: [.command, .shift])
             .disabled(!installed)

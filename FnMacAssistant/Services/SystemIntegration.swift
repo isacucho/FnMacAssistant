@@ -43,7 +43,6 @@ final class SystemIntegration {
 
     private var cancellables = Set<AnyCancellable>()
     private var activity: NSObjectProtocol?
-    private var lastJobKind: InstallerService.Job.Kind?
     private var setupTaskActive = false
     private var dockView: DockProgressView?
     private var lastDockProgress: Double?? = .none
@@ -56,13 +55,8 @@ final class SystemIntegration {
 
     func start() {
         guard cancellables.isEmpty else { return }
-        let installer = InstallerService.shared
         let setup = V3SetupModel.shared
 
-        installer.$job
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] job in self?.installerJobChanged(job) }
-            .store(in: &cancellables)
         setup.$installationTask
             .map { $0 != nil }
             .removeDuplicates()
@@ -97,22 +91,6 @@ final class SystemIntegration {
         }
     }
 
-    private func installerJobChanged(_ job: InstallerService.Job?) {
-        let installer = InstallerService.shared
-        if let job {
-            if lastJobKind == nil { requestNotificationAuthorizationIfNeeded() }
-            lastJobKind = job.kind
-        } else if let previous = lastJobKind {
-            lastJobKind = nil
-            if let error = installer.lastError, previous == .install || previous == .download {
-                notify(title: previous == .install ? "Fortnite Couldn’t Be Installed" : "Download Failed", body: error)
-            } else if previous == .install, installer.lastResult?.hasPrefix("Installed") == true {
-                notify(title: "Fortnite Installed", body: "Fortnite.app is ready to play.")
-            }
-        }
-        refreshActivity()
-    }
-
     private func setupTaskChanged(_ active: Bool) {
         if active {
             requestNotificationAuthorizationIfNeeded()
@@ -124,13 +102,11 @@ final class SystemIntegration {
     }
 
     private var isWorking: Bool {
-        InstallerService.shared.job != nil
-            || V3SetupModel.shared.installationTask != nil
+        V3SetupModel.shared.installationTask != nil
     }
 
     private var currentProgress: Double? {
-        if let job = InstallerService.shared.job { return job.progress }
-        return V3SetupModel.shared.installationProgress
+        V3SetupModel.shared.installationProgress
     }
 
     private func refreshActivity() {
@@ -177,16 +153,17 @@ final class SystemIntegration {
     }
 
     var installedAppURL: URL? {
-        InstallerService.shared.installKind.appURL
+        V3Sideloading.installed()?.url
     }
 
     func playFortnite() {
-        InstallerService.shared.launchFortnite()
+        guard let url = installedAppURL else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
     func revealFortnite() {
-        InstallerService.shared.refreshInstallState()
-        InstallerService.shared.revealInstalledApp()
+        guard let url = installedAppURL else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
     var canOpenIPA: Bool {
@@ -238,10 +215,8 @@ struct PlayFortniteIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        let installer = InstallerService.shared
-        installer.refreshInstallState()
-        guard installer.installKind.appURL != nil else { throw FortniteIntentError.notInstalled }
-        installer.launchFortnite()
+        guard SystemIntegration.shared.installedAppURL != nil else { throw FortniteIntentError.notInstalled }
+        SystemIntegration.shared.playFortnite()
         return .result()
     }
 }

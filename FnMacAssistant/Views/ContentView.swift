@@ -42,6 +42,8 @@ struct ContentView: View {
     @State private var showExternalDriveWarning = false
     @State private var showDataPathResetPrompt = false
     @State private var startupIssuePath = ""
+    @AppStorage("showAdvancedTools") private var showAdvancedTools = false
+    @State private var pendingContainerWorkflow: PendingContainerWorkflow?
     @State private var showStartupOperationError = false
     @State private var startupOperationErrorMessage = ""
     @State private var acknowledgedExternalDisconnectPath: String?
@@ -92,6 +94,7 @@ struct ContentView: View {
                     goBack: goBack,
                     goForward: goForward
                 )
+                .background(WindowChromeConfigurator(isFullScreen: $isFullScreen))
 
                 ZStack {
                     switch selection {
@@ -99,6 +102,10 @@ struct ContentView: View {
                         HomeView(selection: $selection)
                     case .dashboard:
                         V3DashboardView()
+                    case .updateAssistant:
+                        UpdateAssistantView()
+                    case .gameAssets:
+                        GameAssetsView()
                     case .patch:
                         PatchView()
                     case .dataManagement:
@@ -134,14 +141,21 @@ struct ContentView: View {
         }
         .onReceive(router.$request.compactMap { $0 }) { section in
             router.request = nil
-            selection = section
+            if showAdvancedTools || !section.isAdvanced { selection = section }
+        }
+        .onChange(of: showAdvancedTools) { _, enabled in
+            if !enabled {
+                if selection.isAdvanced { selection = .home }
+                backStack.removeAll(where: \.isAdvanced)
+                forwardStack.removeAll(where: \.isAdvanced)
+            }
         }
         .onChange(of: selection) { oldValue, _ in
             if isTraversingHistory {
                 isTraversingHistory = false
                 return
             }
-            backStack.append(oldValue)
+            if showAdvancedTools || !oldValue.isAdvanced { backStack.append(oldValue) }
             if backStack.count > 50 {
                 backStack.removeFirst()
             }
@@ -299,7 +313,6 @@ struct ContentView: View {
         }
         .toolbar(.hidden, for: .windowToolbar)
         .toolbar(removing: .title)
-        .background(WindowChromeConfigurator(isFullScreen: $isFullScreen))
         .onChange(of: containerLocator.cachedPath) { _, newValue in
             if newValue != nil {
                 showStartupDuplicateContainersSheet = false
@@ -313,7 +326,10 @@ struct ContentView: View {
                 await performStartupContainerDetectionIfNeeded(force: true)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: FortniteContainerLocator.requestAutoDetectionNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: FortniteContainerLocator.requestAutoDetectionNotification)) { notification in
+            if let raw = notification.userInfo?[FortniteContainerLocator.requestAutoDetectionWorkflowKey] as? String {
+                pendingContainerWorkflow = PendingContainerWorkflow(rawValue: raw)
+            }
             Task {
                 await performStartupContainerDetectionIfNeeded(force: true)
             }
@@ -329,7 +345,6 @@ struct ContentView: View {
             }
 
             RemoteBanner.shared.start()
-            V3InstallController.shared.startTweakAutoUpdates()
             await presentUnfinishedSetupIfNeeded()
             await ipaFetcher.fetchAvailableIPAs()
             queueNextStartupSheet()
@@ -537,6 +552,7 @@ struct ContentView: View {
         if let selected = outcome.selected {
             showStartupAmbiguousContainerSheet = false
             containerLocator.cachedPath = selected.path
+            resumePendingContainerWorkflow()
             if !outcome.additional.isEmpty {
                 presentStartupDuplicateContainers(
                     selected: selected,
@@ -571,6 +587,7 @@ struct ContentView: View {
     private func useSuggestedStartupContainer() {
         guard let suggested = startupSuggestedContainer else { return }
         containerLocator.cachedPath = suggested.path
+        resumePendingContainerWorkflow()
         let extras = startupAmbiguousCandidates.filter { $0.path != suggested.path }
         showStartupAmbiguousContainerSheet = false
         if !extras.isEmpty {
@@ -582,6 +599,16 @@ struct ContentView: View {
         } else {
             startupContainerWasVerified = false
         }
+    }
+
+    private func resumePendingContainerWorkflow() {
+        guard let workflow = pendingContainerWorkflow else { return }
+        pendingContainerWorkflow = nil
+        let notification = switch workflow {
+        case .updateAssistantStart: FortniteContainerLocator.resumeUpdateAssistantNotification
+        case .gameAssetsDownload: FortniteContainerLocator.resumeGameAssetsDownloadNotification
+        }
+        NotificationCenter.default.post(name: notification, object: nil)
     }
 
     @MainActor
@@ -625,9 +652,7 @@ struct ContentView: View {
 
             if let selected = startupSelectedContainer {
                 containerCard(
-                    title: FortniteContainerLocator.isPrimaryContainer(selected.path)
-                        ? "\(FortniteContainerLocator.containerRoleLabel(for: selected.path)) (kept):"
-                        : "Selected container (kept):",
+                    title: "\(FortniteContainerLocator.containerRoleLabel(for: selected.path)) (kept):",
                     candidate: selected
                 )
             }
@@ -831,10 +856,17 @@ struct ContentView: View {
     }
 }
 
+private enum PendingContainerWorkflow: String {
+    case updateAssistantStart
+    case gameAssetsDownload
+}
+
 enum SidebarSection: String, CaseIterable, Identifiable {
     case home
     case dashboard
     case patch
+    case updateAssistant
+    case gameAssets
     case dataManagement
     case releases
     case faq
@@ -844,6 +876,8 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     static let storageKey = "startupSidebarSection"
 
     var id: String { rawValue }
+
+    var isAdvanced: Bool { self == .patch || self == .updateAssistant || self == .gameAssets }
 
     var isStartupSelectable: Bool {
         Self.tabs.contains(self)
@@ -860,6 +894,10 @@ enum SidebarSection: String, CaseIterable, Identifiable {
             return "Home"
         case .dashboard:
             return "Dashboard"
+        case .updateAssistant:
+            return "Update Assistant"
+        case .gameAssets:
+            return "Game Assets"
         case .patch:
             return "Patch"
         case .dataManagement:
@@ -890,6 +928,10 @@ enum SidebarSection: String, CaseIterable, Identifiable {
             return "list.bullet.rectangle.portrait.fill"
         case .dashboard:
             return "square.stack.3d.up.fill"
+        case .updateAssistant:
+            return "arrow.triangle.2.circlepath"
+        case .gameAssets:
+            return "externaldrive.badge.plus"
         case .patch:
             return "wrench.and.screwdriver.fill"
         case .dataManagement:
@@ -997,28 +1039,21 @@ private struct ReleaseNotesPromptSheet: View {
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(Array(prompt.entries.enumerated()), id: \.offset) { _, entry in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            ReleaseTagPill(title: entry.tag.rawValue, color: entry.tag.color)
-                                .frame(width: 76, alignment: .leading)
-                            Text(entry.text)
-                                .font(.system(size: 13))
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
+            if !prompt.notes.isEmpty {
+                ScrollView {
+                    Text(prompt.notes)
+                        .font(.callout)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.vertical, 2)
+                .frame(maxHeight: 280)
             }
-            .frame(maxHeight: 280)
 
             Toggle("Do not show again for this version", isOn: $suppressValue)
                 .toggleStyle(.checkbox)
 
             HStack {
-                Button("Open Releases", action: openReleases)
+                Button("Open Release Notes", action: openReleases)
                 Spacer()
                 if prompt.isUpdate {
                     Button("Update Now", action: installUpdate)

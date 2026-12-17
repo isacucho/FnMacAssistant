@@ -9,7 +9,6 @@ import SwiftUI
 
 struct PatchView: View {
     @StateObject private var patchManager = PatchManager.shared
-    @ObservedObject private var installer = InstallerService.shared
     @AppStorage("enableInGameDownloadFolder") private var enableInGameDownloadFolder = false
     @State private var showInGameDownloadInfo = false
 
@@ -62,8 +61,8 @@ FnMacAssistant will open Fortnite, wait a few seconds, then apply the patch.
             .foregroundColor(.secondary)
             .fixedSize(horizontal: false, vertical: true)
 
-            if installer.installKind.isInstaller {
-                Label("Fortnite.app was installed by the installer. It already includes the compatibility changes and does not use the sideload patch. Reinstall it from Home instead.", systemImage: "info.circle.fill")
+            if V3DirectInstall.isStandalone(at: V3DirectInstall.destination) {
+                Label("Fortnite.app was installed using Direct Install. It already includes the compatibility changes and does not use the sideload patch. Reinstall it from Home instead.", systemImage: "info.circle.fill")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(.orange)
                     .fixedSize(horizontal: false, vertical: true)
@@ -92,7 +91,7 @@ FnMacAssistant will open Fortnite, wait a few seconds, then apply the patch.
                             .padding(.horizontal, 6)
                         }
                         .prominentActionButton(large: true)
-                        .disabled(patchManager.isPatching || installer.installKind.isInstaller)
+                        .disabled(patchManager.isPatching || V3DirectInstall.isStandalone(at: V3DirectInstall.destination))
                         Spacer()
 
                         HStack(spacing: 8) {
@@ -184,7 +183,6 @@ In-game downloads may not work as expected. You might need to use the app’s up
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear {
-            installer.refreshInstallState()
         }
     }
 }

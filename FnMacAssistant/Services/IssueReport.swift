@@ -74,11 +74,10 @@ enum IssueReport {
     static func header(for category: IssueReportCategory, date: Date) -> String {
         let setup = V3SetupModel.shared
         let controller = V3InstallController.shared
-        let installer = InstallerService.shared
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "unknown"
         let build = info?["CFBundleVersion"] as? String ?? "unknown"
-        let fortniteVersion = controller.installation?.version ?? installer.installedVersion ?? "not installed"
+        let fortniteVersion = controller.installation?.version ?? "not installed"
         let tweaks = controller.selectedTweaks
         let tweakLines = tweaks.isEmpty
             ? ["- none"]
@@ -93,7 +92,6 @@ enum IssueReport {
             "Install method: \(setup.method?.title ?? "not chosen")",
             "Fortnite version: \(fortniteVersion)",
             "Fortnite state: \(controller.stateTitle)",
-            "Fortnite install: \(installer.installKind.title)",
             "Setup: \(setup.setupStatusSummary)",
             "Enabled tweaks:"
         ] + tweakLines).joined(separator: "\n")

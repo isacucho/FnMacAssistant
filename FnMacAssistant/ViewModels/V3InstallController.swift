@@ -22,12 +22,9 @@ final class V3InstallController: ObservableObject {
     @Published var message: String?
     @Published private(set) var archiveBusy = false
     @Published private(set) var needsUnfairPlaySetup = false
-    @Published var pendingTweakPrompt = false
-    @Published private(set) var tweakAutoUpdateStatus: String?
-    @Published private(set) var pendingSideloadTweakUpdate: String?
+    @Published private(set) var availableTweakUpdates: String?
 
     private var cancellables = Set<AnyCancellable>()
-    private var autoUpdatePeriodicTask: Task<Void, Never>?
     private var checkingTweakUpdates = false
 
     private init() {
@@ -121,19 +118,6 @@ final class V3InstallController: ObservableObject {
         setup.method == .sideloading && installation != nil && setup.installedMethodLabel == "Sideloading"
     }
 
-    func confirmSideloadTweakUpdate() {
-        guard pendingSideloadTweakUpdate != nil, isSideloadInstallation, setup.installationTask == nil else { return }
-        guard !FortniteContainerWriteGuard.isFortniteRunning() else {
-            tweakAutoUpdateStatus = "Close Fortnite, then reinstall with Sidelight to apply the tweak updates."
-            return
-        }
-        guard canInstall else {
-            tweakAutoUpdateStatus = installUnavailableReason
-            return
-        }
-        startInstall()
-    }
-
     func runPrimaryAction() {
         if setup.method == .exportIPA {
             startExport()
@@ -181,15 +165,9 @@ final class V3InstallController: ObservableObject {
         }
     }
 
-    func applyPostInstallTweaks() {
-        pendingTweakPrompt = false
-        if canUpdateInstalledTweaks { updateInstalledTweaks() }
-    }
-
     func updateInstalledTweaks() {
         guard canUpdateInstalledTweaks, setup.installationTask == nil, !tweaks.tweaks.isEmpty else { return }
         message = nil
-        tweakAutoUpdateStatus = nil
         setup.installationStatus = "Checking for tweak updates…"
         setup.installationTask = Task {
             defer {
@@ -203,7 +181,6 @@ final class V3InstallController: ObservableObject {
                     setup.installationStatus = tweaks.status ?? "The tweak catalogue could not be loaded."
                     return
                 }
-                if let warning = tweaks.sourceWarning { tweakAutoUpdateStatus = warning }
                 let selection = selectedTweaks
                 guard !selection.contains(where: { $0.kind == .binaryPatch }) else {
                     setup.installationStatus = V3InstallFailure.unsupportedBinaryPatch.localizedDescription
@@ -243,130 +220,72 @@ final class V3InstallController: ObservableObject {
         }
     }
 
-    private enum AutoUpdateKey {
-        static let installedVersions = "v3InstalledTweakVersions"
-        static let lastCheck = "v3TweakAutoUpdateLastCheck"
-    }
-
-    private static let tweakCheckInterval: TimeInterval = 3 * 3600
-    private static let tweakActivationInterval: TimeInterval = 15 * 60
+    private static let installedTweakVersionsKey = "v3InstalledTweakVersions"
 
     private static func versionLabel(_ tweak: V3Tweak) -> String? {
         tweak.version ?? tweak.revision
     }
 
-    private var installedTweakVersions: [String: String]? {
-        UserDefaults.standard.dictionary(forKey: AutoUpdateKey.installedVersions) as? [String: String]
-    }
-
     private func recordInstalledTweaks(_ selection: [V3Tweak]) {
         let versions = Dictionary(uniqueKeysWithValues: selection.map { ($0.id, Self.versionLabel($0) ?? "") })
-        UserDefaults.standard.set(versions, forKey: AutoUpdateKey.installedVersions)
+        UserDefaults.standard.set(versions, forKey: Self.installedTweakVersionsKey)
+        availableTweakUpdates = nil
     }
 
-    func startTweakAutoUpdates() {
-        guard autoUpdatePeriodicTask == nil else { return }
-        Task { await checkTweakUpdates(force: true) }
-        autoUpdatePeriodicTask = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(Self.tweakCheckInterval))
-                guard !Task.isCancelled else { return }
-                await self?.checkTweakUpdates(force: true)
-            }
-        }
-        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
-            .sink { [weak self] _ in Task { await self?.checkTweakUpdates(force: false) } }
-            .store(in: &cancellables)
-    }
-
-    func checkTweakUpdates(force: Bool) async {
+    func refreshTweakUpdateAvailability() async {
         guard !checkingTweakUpdates, setup.installationTask == nil else { return }
-        let defaults = UserDefaults.standard
-        if !force, let last = defaults.object(forKey: AutoUpdateKey.lastCheck) as? Date,
-           Date().timeIntervalSince(last) < Self.tweakActivationInterval {
+        refreshInstalledVersion()
+        guard isSideloadInstallation || (canUpdateInstalledTweaks && V3DirectInstall.installedScripts() != nil) else {
+            availableTweakUpdates = nil
             return
         }
         checkingTweakUpdates = true
         defer { checkingTweakUpdates = false }
-        refreshInstalledVersion()
-        let sideload = isSideloadInstallation
-        let installedScripts = canUpdateInstalledTweaks ? V3DirectInstall.installedScripts() : nil
-        guard sideload || installedScripts != nil else {
-            pendingSideloadTweakUpdate = nil
-            return
-        }
-        await tweaks.refresh()
-        guard !tweaks.tweaks.isEmpty, setup.installationTask == nil else { return }
-        defaults.set(Date(), forKey: AutoUpdateKey.lastCheck)
-        if let warning = tweaks.sourceWarning { tweakAutoUpdateStatus = warning }
+
+        await tweaks.refresh(prefetchArtifacts: false)
+        guard !Task.isCancelled, setup.installationTask == nil else { return }
         let selection = selectedTweaks
-        guard !selection.isEmpty, !selection.contains(where: { $0.kind == .binaryPatch }) else { return }
-        guard let installed = installedTweakVersions else {
-            recordInstalledTweaks(selection)
+        guard !selection.isEmpty else {
+            availableTweakUpdates = nil
             return
         }
-        guard Set(installed.keys) == Set(selection.map(\.id)) else { return }
-        let updates: [(tweak: V3Tweak, from: String, to: String)] = selection.compactMap { tweak in
-            guard let current = installed[tweak.id], !current.isEmpty, let latest = tweak.version,
+
+        let defaults = UserDefaults.standard
+        guard let installed = defaults.dictionary(forKey: Self.installedTweakVersionsKey) as? [String: String] else {
+            // Older installations did not record catalogue versions.
+            if !tweaks.isUsingCachedCatalogue { recordInstalledTweaks(selection) }
+            return
+        }
+        let updates = selection.compactMap { tweak -> String? in
+            guard let current = installed[tweak.id], !current.isEmpty,
+                  let latest = tweak.version,
                   AppReleaseChecker.compareVersions(current, latest) == .orderedAscending else { return nil }
-            return (tweak, current, latest)
+            return "\(tweak.name) \(current) → \(latest)"
         }
-        guard !updates.isEmpty else {
-            pendingSideloadTweakUpdate = nil
-            return
-        }
-        let summary = updates.map { "\($0.tweak.name) \($0.from) → \($0.to)" }.joined(separator: ", ")
-        guard let installedScripts else {
-            let isNew = pendingSideloadTweakUpdate != summary
-            pendingSideloadTweakUpdate = summary
-            tweakAutoUpdateStatus = "Tweak updates available: \(summary). A sideloaded Fortnite must be signed again with Sidelight to apply them."
-            if isNew, !NSApp.isActive {
-                SystemIntegration.shared.notify(title: "Tweak updates available",
-                                                body: "\(summary). Reinstall with Sidelight from the Dashboard.")
-            }
-            return
-        }
-        guard !FortniteContainerWriteGuard.isFortniteRunning() else {
-            defaults.removeObject(forKey: AutoUpdateKey.lastCheck)
-            tweakAutoUpdateStatus = "Tweak updates are waiting for Fortnite to close: \(summary)."
-            return
-        }
-        let scriptsChanged = installedScripts != scriptReceipt(for: selection)
-        var python: URL?
-        if scriptsChanged, selection.contains(where: { $0.kind.runsScript }) {
-            guard case .ready(let url) = try? await V3TweakPython.availability(configuredPath: tweakPythonPath) else {
-                tweakAutoUpdateStatus = "Tweak updates need Python. Use Update Tweaks in the Dashboard: \(summary)."
+        availableTweakUpdates = updates.isEmpty ? nil : updates.joined(separator: ", ")
+    }
+
+    func applyAvailableTweakUpdates() {
+        guard availableTweakUpdates != nil, setup.installationTask == nil else { return }
+        if isSideloadInstallation {
+            guard !FortniteContainerWriteGuard.isFortniteRunning() else {
+                message = "Close Fortnite, then reinstall with Sidelight to update the tweaks."
                 return
             }
-            python = url
-        }
-        guard setup.installationTask == nil, !FortniteContainerWriteGuard.isFortniteRunning() else { return }
-        message = nil
-        setup.installationStatus = "Updating tweaks automatically…"
-        let task = Task {
-            defer {
-                setup.installationTask = nil
-                setup.installationProgress = nil
+            guard canInstall else {
+                message = installUnavailableReason
+                return
             }
-            do {
-                try await applyTweakUpdate(selection, scriptsChanged: scriptsChanged, python: python)
-                recordInstalledTweaks(selection)
-                let status = "Tweaks updated automatically: \(summary)."
-                tweakAutoUpdateStatus = status
-                setup.installationStatus = status
-                if !NSApp.isActive {
-                    SystemIntegration.shared.notify(title: "Tweaks updated", body: summary)
-                }
-            } catch is CancellationError {
-                defaults.removeObject(forKey: AutoUpdateKey.lastCheck)
-                tweakAutoUpdateStatus = "Automatic tweak update canceled."
-            } catch {
-                defaults.removeObject(forKey: AutoUpdateKey.lastCheck)
-                tweakAutoUpdateStatus = "Automatic tweak update failed: \(error.localizedDescription) The installed tweaks were kept."
+            startInstall()
+        } else if selectedTweaks.contains(where: { $0.kind == .binaryPatch }) {
+            guard canInstall else {
+                message = installUnavailableReason
+                return
             }
+            startInstall()
+        } else {
+            updateInstalledTweaks()
         }
-        setup.installationTask = task
-        await task.value
     }
 
     private func scriptReceipt(for selection: [V3Tweak]) -> [String: String] {
@@ -384,7 +303,6 @@ final class V3InstallController: ObservableObject {
     func startInstall() {
         guard canInstall, setup.installationTask == nil else { return }
         needsUnfairPlaySetup = false
-        pendingTweakPrompt = false
         if setup.method == .exportIPA {
             startExport()
             return
@@ -410,7 +328,7 @@ final class V3InstallController: ObservableObject {
                 }
                 let selection = try await loadTweaksIfNeeded()
                 let python = try await prepareTweakPython(for: selection)
-                setup.installationStatus = input == nil ? "Downloading from the App Store…" : "Preparing the imported IPA…"
+                setup.installationStatus = input == nil ? "Starting Download…" : "Preparing the imported IPA…"
                 let artifacts = try await tweaks.artifacts(for: selection)
                 let dylibs = artifacts.filter { $0.pathExtension == "dylib" }
                 let scripts = artifacts.filter { $0.lastPathComponent == "main.py" }
@@ -449,9 +367,7 @@ final class V3InstallController: ObservableObject {
                     }
                     refreshInstalledVersion()
                     recordInstalledTweaks(selection)
-                    tweakAutoUpdateStatus = nil
                     setup.installationStatus = "Installed Fortnite \(prepared.metadata.version) with Direct Install."
-                    pendingTweakPrompt = true
                     return
                 }
                 let patchDirectory = prepared.url.deletingLastPathComponent()
@@ -485,10 +401,7 @@ final class V3InstallController: ObservableObject {
                 setup.recordSideload(installed)
                 refreshInstalledVersion()
                 recordInstalledTweaks(selection)
-                tweakAutoUpdateStatus = nil
-                pendingSideloadTweakUpdate = nil
                 setup.installationStatus = "Installed and patched Fortnite \(installed.version)."
-                pendingTweakPrompt = true
             } catch is CancellationError {
                 setup.installationStatus = "Installation canceled."
             } catch {
@@ -525,7 +438,7 @@ final class V3InstallController: ObservableObject {
         let executable = setup.ipaTool
         let release = setup.publicVersion
         message = nil
-        setup.installationStatus = input == nil ? "Downloading from the App Store…" : "Preparing the imported IPA…"
+        setup.installationStatus = input == nil ? "Starting Download…" : "Preparing the imported IPA…"
         setup.installationTask = Task {
             defer { setup.installationTask = nil; setup.installationProgress = nil }
             var downloaded: URL?
@@ -535,7 +448,7 @@ final class V3InstallController: ObservableObject {
             do {
                 let selection = try await loadTweaksIfNeeded()
                 let python = try await prepareTweakPython(for: selection)
-                setup.installationStatus = input == nil ? "Downloading from the App Store…" : "Preparing the imported IPA…"
+                setup.installationStatus = input == nil ? "Starting Download…" : "Preparing the imported IPA…"
                 let prepared = try await V3Sideloading.prepare(source: input, executable: executable, expectedVersion: release,
                                                                progress: showDownloadProgress)
                 if input != nil { downloaded = prepared.cleanupURL }

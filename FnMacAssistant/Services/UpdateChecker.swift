@@ -74,9 +74,8 @@ final class SparkleUpdaterService: NSObject, ObservableObject {
         )
         super.init()
 
-        updaterController.updater.automaticallyChecksForUpdates = true
-        updaterController.updater.automaticallyDownloadsUpdates = true
         if isFirstLaunchDefaultsInit {
+            updaterController.updater.automaticallyDownloadsUpdates = true
             defaults.set(true, forKey: defaultsInitializedKey)
         }
 
@@ -149,7 +148,7 @@ final class AppReleaseChecker: ObservableObject {
     struct RemoteRelease: Equatable {
         let version: String
         let build: String
-        let notes: [ReleaseNote.Entry]
+        let notes: String
     }
 
     struct Prompt: Equatable, Identifiable {
@@ -157,7 +156,7 @@ final class AppReleaseChecker: ObservableObject {
         let isUpdate: Bool
         let title: String
         let message: String
-        let entries: [ReleaseNote.Entry]
+        let notes: String
 
         var id: String { (isUpdate ? "update-" : "notes-") + version }
     }
@@ -169,6 +168,9 @@ final class AppReleaseChecker: ObservableObject {
     private let seenVersionKey = "releaseNotesSeenVersion"
     private let suppressedVersionKey = "releaseNotesSuppressedVersion"
     private var didCheckAtLaunch = false
+    @Published private(set) var isLoading = false
+    @Published private(set) var feedError: String?
+    private var request: (channel: SparkleUpdaterService.UpdateChannel, task: Task<RemoteRelease?, Never>)?
 
     private init() {
         suppressedVersion = UserDefaults.standard.string(forKey: suppressedVersionKey)
@@ -180,8 +182,7 @@ final class AppReleaseChecker: ObservableObject {
 
         let updater = SparkleUpdaterService.shared
         let current = updater.currentVersion
-        let latest = await Self.fetchLatestRelease(includeBeta: updater.selectedChannel == .beta)
-        latestRelease = latest
+        let latest = await refreshLatestRelease()
 
         if let latest, Self.compareVersions(latest.version, current) == .orderedDescending,
            suppressedVersion != latest.version {
@@ -190,24 +191,20 @@ final class AppReleaseChecker: ObservableObject {
                 isUpdate: true,
                 title: "FnMacAssistant \(latest.version) is available",
                 message: "You are running version \(current). This is what changed and what was fixed in the latest release.",
-                entries: notes(for: latest.version, remote: latest)
+                notes: latest.notes
             )
             return
         }
 
         let defaults = UserDefaults.standard
         guard defaults.string(forKey: seenVersionKey) != current, suppressedVersion != current else { return }
-        let entries = notes(for: current, remote: latest?.version == current ? latest : nil)
-        guard !entries.isEmpty else {
-            defaults.set(current, forKey: seenVersionKey)
-            return
-        }
+        guard let latest, latest.version == current, !latest.notes.isEmpty else { return }
         pendingPrompt = Prompt(
             version: current,
             isUpdate: false,
             title: "What's new in FnMacAssistant \(current)",
             message: "You are up to date. This is what changed and what was fixed in this version.",
-            entries: entries
+            notes: latest.notes
         )
     }
 
@@ -218,15 +215,6 @@ final class AppReleaseChecker: ObservableObject {
 
     func isSuppressed(_ prompt: Prompt) -> Bool {
         suppressedVersion == prompt.version
-    }
-
-    var promptVersion: String {
-        pendingPrompt?.version ?? SparkleUpdaterService.shared.currentVersion
-    }
-
-    var isPromptVersionSuppressed: Bool {
-        get { suppressedVersion == promptVersion }
-        set { setSuppressed(newValue, version: promptVersion) }
     }
 
     func setSuppressed(_ suppressed: Bool, for prompt: Prompt) {
@@ -243,12 +231,24 @@ final class AppReleaseChecker: ObservableObject {
         }
     }
 
-    private func notes(for version: String, remote: RemoteRelease?) -> [ReleaseNote.Entry] {
-        let local = ReleaseNotes.all
-            .filter { $0.product == "FnMacAssistant" && $0.version == version }
-            .flatMap(\.entries)
-        if !local.isEmpty { return local }
-        return remote?.notes ?? []
+    @discardableResult
+    func refreshLatestRelease() async -> RemoteRelease? {
+        let channel = SparkleUpdaterService.shared.selectedChannel
+        if let request, request.channel == channel { return await request.task.value }
+
+        request?.task.cancel()
+        isLoading = true
+        feedError = nil
+        let task = Task { await Self.fetchLatestRelease(includeBeta: channel == .beta) }
+        request = (channel, task)
+        let release = await task.value
+        guard request?.task == task else { return release }
+
+        request = nil
+        isLoading = false
+        latestRelease = release
+        if release == nil { feedError = "Couldn’t load the latest release from the Sparkle appcast." }
+        return release
     }
 
     nonisolated static func compareVersions(_ lhs: String, _ rhs: String) -> ComparisonResult {
@@ -273,7 +273,8 @@ final class AppReleaseChecker: ObservableObject {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.setValue("FnMacAssistant (macOS)", forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode ?? 200 < 400 else { return nil }
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              data.count <= 2 * 1024 * 1024 else { return nil }
         let parser = AppcastParser()
         let xml = XMLParser(data: data)
         xml.delegate = parser
@@ -283,42 +284,46 @@ final class AppReleaseChecker: ObservableObject {
             guard let channel = item.channel, !channel.isEmpty else { return true }
             return includeBeta && channel == "beta"
         }
-        let best = candidates.max { compareVersions($0.displayVersion, $1.displayVersion) == .orderedAscending }
+        let best = candidates.max {
+            let order = compareVersions($0.displayVersion, $1.displayVersion)
+            if order == .orderedSame {
+                return $0.version.compare($1.version, options: .numeric) == .orderedAscending
+            }
+            return order == .orderedAscending
+        }
         guard let best else { return nil }
-        return RemoteRelease(version: best.displayVersion, build: best.version, notes: entries(fromHTML: best.description))
+
+        var notes = plainText(fromHTML: best.description)
+        if let link = best.notesLink, let notesURL = URL(string: link, relativeTo: response.url ?? url)?.absoluteURL,
+           notesURL.scheme == "https" {
+            let request = URLRequest(url: notesURL, timeoutInterval: 15)
+            if let (data, response) = try? await URLSession.shared.data(for: request),
+               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+               http.url?.scheme == "https", data.count <= 2 * 1024 * 1024,
+               let contents = String(data: data, encoding: .utf8) {
+                let linkedNotes = plainText(fromHTML: contents)
+                if !linkedNotes.isEmpty { notes = linkedNotes }
+            }
+        }
+        return RemoteRelease(version: best.displayVersion, build: best.version, notes: notes)
     }
 
-    static func entries(fromHTML html: String) -> [ReleaseNote.Entry] {
-        var text = html
-        for pattern in ["(?i)<br\\s*/?>", "(?i)</h[1-6]>", "(?i)</p>", "(?i)</li>", "(?i)<li[^>]*>"] {
-            let replacement = pattern.contains("<li") ? "\n- " : "\n"
-            text = text.replacingOccurrences(of: pattern, with: replacement, options: .regularExpression)
-        }
-        text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+    private static func plainText(fromHTML html: String) -> String {
+        var text = html.replacingOccurrences(of: #"(?is)<!--.*?-->|<(head|script|style)\b[^>]*>.*?</\1\s*>"#,
+                                             with: "", options: .regularExpression)
+        text = text.replacingOccurrences(of: #"(?i)<li\b[^>]*>"#, with: "\n• ", options: .regularExpression)
+        text = text.replacingOccurrences(of: #"(?i)<br\s*/?>|</(?:h[1-6]|p|li|ul|ol|div)\s*>"#,
+                                         with: "\n", options: .regularExpression)
+        text = text.replacingOccurrences(of: #"<[A-Za-z/][^>]*>"#, with: "", options: .regularExpression)
+        let entities = ["&lt;": "<", "&gt;": ">", "&nbsp;": " ", "&quot;": "\"", "&#39;": "'"]
+        for (entity, value) in entities { text = text.replacingOccurrences(of: entity, with: value) }
         text = text.replacingOccurrences(of: "&amp;", with: "&")
-            .replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">")
-            .replacingOccurrences(of: "&nbsp;", with: " ")
-        let lines = text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-        let bullets = lines.filter { $0.hasPrefix("-") || $0.hasPrefix("•") || $0.hasPrefix("*") }
-            .map { String($0.drop(while: { $0 == "-" || $0 == "•" || $0 == "*" || $0 == " " })) }
-            .filter { !$0.isEmpty }
-        let source = bullets.isEmpty ? Array(lines.dropFirst()) : bullets
-        return source.map { line in
-            let lower = line.lowercased()
-            let tag: ReleaseNote.Tag
-            if lower.contains("fix") || lower.contains("bug") {
-                tag = .bugFix
-            } else if lower.hasPrefix("new") || lower.hasPrefix("added") || lower.hasPrefix("add ") {
-                tag = .new
-            } else {
-                tag = .update
-            }
-            return ReleaseNote.Entry(tag: tag, text: line)
-        }
+        return text.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
+            .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
 }
 
 private final class AppcastParser: NSObject, XMLParserDelegate {
@@ -328,6 +333,7 @@ private final class AppcastParser: NSObject, XMLParserDelegate {
         var version = ""
         var channel: String?
         var description = ""
+        var notesLink: String?
 
         var displayVersion: String { shortVersion.isEmpty ? title : shortVersion }
     }
@@ -370,6 +376,7 @@ private final class AppcastParser: NSObject, XMLParserDelegate {
         case "sparkle:version": item.version = value
         case "sparkle:channel": item.channel = value
         case "description": item.description = value
+        case "sparkle:releaseNotesLink": item.notesLink = value
         default: break
         }
         current = item

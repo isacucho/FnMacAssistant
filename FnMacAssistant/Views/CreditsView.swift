@@ -13,6 +13,8 @@ struct CreditsView: View {
         ("itsalexito", "Bypass"),
         ("JustPatrox", "FnMacInstaller"),
         ("VictorWads", "External drive support"),
+        ("f1shy-dev", "fort-dl"),
+        ("Altermine", "Update Assistant"),
         ("Jasonsika", "App icon")
     ]
 

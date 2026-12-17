@@ -2,9 +2,7 @@ import SwiftUI
 import AppKit
 
 struct BrandButton: View {
-    @Binding var selection: SidebarSection
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
-    @AppStorage("showAdvancedTools") private var showAdvancedTools = false
     @State private var isHovered = false
 
     private let discordURL = URL(string: "https://discord.gg/nfEBGJBfHD")
@@ -42,16 +40,9 @@ struct BrandButton: View {
                 sparkleUpdater.checkForUpdates()
             }
         ]
-        if showAdvancedTools {
-            result.append(.separator("brand-advanced"))
-            result.append(StyledMenuItem(
-                title: SidebarSection.patch.title,
-                systemImage: SidebarSection.patch.systemImage,
-                isSelected: selection == .patch
-            ) {
-                selection = .patch
-            })
-        }
+        result.append(StyledMenuItem(title: "Release Notes", systemImage: "list.bullet.rectangle.portrait") {
+            ReleaseNotesPresenter.shared.present()
+        })
         result.append(.separator("brand-1"))
         if let discordURL {
             result.append(StyledMenuItem(title: "Discord", systemImage: "bubble.left.and.bubble.right") {
@@ -68,6 +59,7 @@ struct BrandButton: View {
 }
 
 struct TopBar: View {
+    @AppStorage("showAdvancedTools") private var showAdvancedTools = false
     @Environment(\.openWindow) private var openWindow
     @Binding var selection: SidebarSection
     let showsReleases: Bool
@@ -77,13 +69,13 @@ struct TopBar: View {
     let goBack: () -> Void
     let goForward: () -> Void
 
-    private let sideReserve: CGFloat = 112
+    private var sideReserve: CGFloat { showAdvancedTools ? 138 : 112 }
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
                 HStack(spacing: 8) {
-                    BrandButton(selection: $selection)
+                    BrandButton()
                     HistoryButtons(
                         canGoBack: canGoBack,
                         canGoForward: canGoForward,
@@ -91,6 +83,19 @@ struct TopBar: View {
                         goForward: goForward
                     )
                     Spacer(minLength: 0)
+                    if showAdvancedTools {
+                        let tools: [SidebarSection] = [.patch, .updateAssistant, .gameAssets]
+                        StyledMenu(items: tools.map { section in
+                            StyledMenuItem(title: section.title, systemImage: section.systemImage,
+                                           isSelected: selection == section) {
+                                selection = section
+                            }
+                        }, minWidth: 180) {
+                            TopBarIconLabel(systemImage: "wrench.and.screwdriver", isSelected: tools.contains(selection))
+                        }
+                        .help("Advanced Tools")
+                        .accessibilityLabel("Advanced Tools")
+                    }
                     TopBarIconButton(systemImage: "terminal", help: "Show Console", isSelected: false) {
                         openWindow(id: "tool-console")
                     }
@@ -142,25 +147,32 @@ struct WindowChromeConfigurator: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
-        DispatchQueue.main.async { context.coordinator.attach(view.window) }
+        DispatchQueue.main.async { context.coordinator.attach(to: view) }
         return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        DispatchQueue.main.async { context.coordinator.attach(nsView.window) }
+        DispatchQueue.main.async { context.coordinator.attach(to: nsView) }
     }
 
     final class Coordinator {
         private let isFullScreen: Binding<Bool>
         private weak var window: NSWindow?
+        private weak var topBarAnchor: NSView?
         private var observers: [NSObjectProtocol] = []
 
         init(isFullScreen: Binding<Bool>) {
             self.isFullScreen = isFullScreen
         }
 
-        func attach(_ window: NSWindow?) {
-            guard let window, self.window !== window, let frameView = window.contentView?.superview else { return }
+        func attach(to anchor: NSView) {
+            guard let window = anchor.window, let frameView = window.contentView?.superview else { return }
+            topBarAnchor = anchor
+            if self.window === window {
+                layoutButtons()
+                return
+            }
+            observers.forEach { NotificationCenter.default.removeObserver($0) }
             self.window = window
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
@@ -168,7 +180,7 @@ struct WindowChromeConfigurator: NSViewRepresentable {
             placements = types.compactMap { type in
                 guard let button = window.standardWindowButton(type), let container = button.superview else { return nil }
                 let rect = container.convert(button.frame, to: frameView)
-                return Placement(button: button, x: rect.minX, topInset: frameView.bounds.maxY - rect.maxY)
+                return Placement(button: button, x: rect.minX)
             }
             for placement in placements {
                 placement.button.removeFromSuperview()
@@ -195,14 +207,16 @@ struct WindowChromeConfigurator: NSViewRepresentable {
         }
 
         private func layoutButtons() {
-            guard let window, let frameView = window.contentView?.superview else { return }
+            guard let window, let frameView = window.contentView?.superview,
+                  let anchor = topBarAnchor, anchor.window === window else { return }
             let fullScreen = window.styleMask.contains(.fullScreen)
+            let centerY = frameView.convert(NSPoint(x: anchor.bounds.midX, y: anchor.bounds.midY), from: anchor).y
             for placement in placements {
                 let size = placement.button.frame.size
                 placement.button.isHidden = fullScreen
                 placement.button.frame = NSRect(
                     x: placement.x,
-                    y: frameView.bounds.maxY - placement.topInset - size.height,
+                    y: centerY - size.height / 2,
                     width: size.width,
                     height: size.height
                 )
@@ -212,7 +226,6 @@ struct WindowChromeConfigurator: NSViewRepresentable {
         private struct Placement {
             let button: NSButton
             let x: CGFloat
-            let topInset: CGFloat
         }
 
         private var placements: [Placement] = []

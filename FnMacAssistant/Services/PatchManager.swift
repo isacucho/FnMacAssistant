@@ -52,9 +52,8 @@ final class PatchManager: ObservableObject {
     // MARK: - Patch Steps
     private func runPatch() async {
         log("Starting patch process...")
-
-        if FortniteInstallKind.isInstallerApp(URL(fileURLWithPath: fortniteAppPath, isDirectory: true)) {
-            log("Fortnite.app was installed by the installer and does not use the sideload patch. Reinstall it from the Dashboard instead.")
+        if V3DirectInstall.isStandalone(at: V3DirectInstall.destination) {
+            log("Direct Install does not require the sideload patch.")
             finish(false)
             return
         }

@@ -296,12 +296,13 @@ private func chooseExecutable(named name: String) -> URL? {
 
 struct V3SetupView: View {
     enum Step: String {
-        case welcome, appleAccount, compatibility, method, containers
+        case welcome, appleAccount, compatibility, method, containers, tweaks
     }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var model: V3SetupModel
+    @ObservedObject private var tweaks = V3InstallController.shared.tweaks
     var initialStep: Step? = nil
     var initialMethod: V3InstallMethod? = nil
     @AppStorage("v3SetupStep") private var step = Step.welcome
@@ -341,13 +342,13 @@ struct V3SetupView: View {
                 Text("FnMacAssistant Setup").font(.subheadline.weight(.semibold))
                 Spacer()
                 HStack(spacing: 5) {
-                    ForEach(0..<5) { index in
+                    ForEach(0..<stepCount) { index in
                         Capsule()
                             .fill(index <= stepIndex ? systemAccent : Color.secondary.opacity(0.2))
                             .frame(width: index == stepIndex ? 19 : 8, height: 4)
                     }
                 }
-                .accessibilityLabel("Step \(stepIndex + 1) of 5")
+                .accessibilityLabel("Step \(stepIndex + 1) of \(stepCount)")
             }
             .padding(12)
             .background(systemAccent.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
@@ -359,6 +360,7 @@ struct V3SetupView: View {
                     case .compatibility: V3UnfairPlayControls(model: model)
                     case .method: methods
                     case .containers: containers
+                    case .tweaks: chooseTweaks
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -396,10 +398,10 @@ struct V3SetupView: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(model.busy)
                 case .method:
-                    Button(selectedMethod == .exportIPA ? "Finish" : "Review Containers") {
+                    Button(previousInstallation == nil ? "Continue" : "Review Containers") {
                         guard canReviewContainers else { return }
                         guard previousInstallation != nil else {
-                            finish()
+                            step = .tweaks
                             return
                         }
                         selectedPaths.removeAll()
@@ -415,7 +417,7 @@ struct V3SetupView: View {
                     .disabled(!canReviewContainers)
                 case .containers:
                     if candidates.isEmpty {
-                        Button("Finish", action: finish)
+                        Button("Continue", action: proceedToTweaks)
                             .buttonStyle(.borderedProminent)
                             .disabled(scanning || !canReviewContainers)
                     } else {
@@ -425,6 +427,11 @@ struct V3SetupView: View {
                             .buttonStyle(.borderedProminent)
                             .disabled(scanning || !canReviewContainers || selectedPaths.isEmpty)
                     }
+                case .tweaks:
+                    Button("Finish Setup", action: finish)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!canReviewContainers)
                 }
             }
         }
@@ -469,7 +476,7 @@ struct V3SetupView: View {
         }
         .alert("Skip deleting old containers?", isPresented: $confirmingSkip) {
             Button("Go Back", role: .cancel) {}
-            Button("Skip Deletion", action: finish)
+            Button("Skip Deletion", action: proceedToTweaks)
         } message: {
             Text("Skipping this step isn’t recommended. Unused files from your previous installation will stay on your Mac and take up disk space.")
         }
@@ -484,7 +491,7 @@ struct V3SetupView: View {
         .alert(emptiedContainerPaths.isEmpty ? "Permission Needed to Move Containers" : "Container Contents Removed",
                isPresented: $showingContainerPermissionOptions) {
             if canContinueAfterEmptying {
-                Button("Continue", action: finish).keyboardShortcut(.defaultAction)
+                Button("Continue", action: proceedToTweaks).keyboardShortcut(.defaultAction)
             } else {
                 Button("Go Back", role: .cancel) {}
             }
@@ -510,6 +517,19 @@ struct V3SetupView: View {
         case .compatibility: 2
         case .method: 3
         case .containers: 4
+        case .tweaks: stepCount - 1
+        }
+    }
+
+    private var stepCount: Int { previousInstallation == nil ? 5 : 6 }
+
+    private var chooseTweaks: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Choose Tweaks").font(.title.bold())
+            Text("Choose the tweaks to include with your installation or IPA export. You can browse the catalogue and change your selection later in the Dashboard.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            V3TweakSelectionView(model: tweaks, method: selectedMethod)
         }
     }
 
@@ -734,10 +754,9 @@ struct V3SetupView: View {
                     }
                 )) {
                     VStack(alignment: .leading) {
-                        let primary = FortniteContainerLocator.isPrimaryContainer(candidate.path)
                         Text(FortniteContainerLocator.containerRoleLabel(for: candidate.path))
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(primary ? Color.accentColor : Color.secondary)
+                            .foregroundStyle(.secondary)
                         Text(candidate.path)
                             .lineLimit(2)
                             .truncationMode(.middle)
@@ -759,10 +778,7 @@ struct V3SetupView: View {
                 Button("Select Fortnite Container…") {
                     guard let url = FortniteContainerLocator.shared.chooseFortniteContainer() else { return }
                     guard previousInstallation?.includes(url.lastPathComponent) == true else {
-                        let suggestion = FortniteContainerLocator.isPrimaryContainer(url.path)
-                            ? nil : FortniteContainerLocator.primaryContainerSuggestion
-                        scanMessage = (["That container doesn’t belong to the previous installation method."]
-                            + [suggestion].compactMap { $0 }).joined(separator: " ")
+                        scanMessage = "That container doesn’t belong to the previous installation method."
                         return
                     }
                     scan()
@@ -890,7 +906,13 @@ struct V3SetupView: View {
         case .compatibility: step = .appleAccount
         case .method: step = .compatibility
         case .containers: step = .method
+        case .tweaks: step = previousInstallation == nil ? .method : .containers
         }
+    }
+
+    private func proceedToTweaks() {
+        guard canReviewContainers else { return }
+        step = .tweaks
     }
 
     private func finish() {

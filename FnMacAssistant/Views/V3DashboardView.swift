@@ -116,17 +116,11 @@ struct V3DashboardView: View {
                     Text(setup.installationStatus ?? "Preparing…")
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if let status = controller.tweakAutoUpdateStatus {
-                    Label(status, systemImage: "arrow.triangle.2.circlepath")
+                } else if let updates = controller.availableTweakUpdates {
+                    Label(updates, systemImage: "arrow.triangle.2.circlepath")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if controller.pendingSideloadTweakUpdate != nil, controller.isSideloadInstallation {
-                        Button("Reinstall with Sidelight", systemImage: "arrow.down.app") {
-                            controller.confirmSideloadTweakUpdate()
-                        }
-                        .help("Signs Fortnite again with Sidelight using the updated tweaks. Fortnite opens once to finish the patch.")
-                    }
+                    Button("Update Tweaks") { controller.applyAvailableTweakUpdates() }
                 }
             }
         } trailing: {

@@ -1,9 +1,10 @@
 import SwiftUI
 
 struct DownloadTrayView: View {
-    @ObservedObject private var installer = InstallerService.shared
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
     @ObservedObject private var setup = V3SetupModel.shared
+    @ObservedObject private var assets = FortDLManager.shared
+    @ObservedObject private var updateAssistant = UpdateAssistantManager.shared
     @State private var isExpanded = true
     @State private var showingCredits = false
 
@@ -17,8 +18,18 @@ struct DownloadTrayView: View {
                         .foregroundColor(.accentColor)
 
                     VStack(spacing: 8) {
-                        if let job = installer.job {
-                            installerRow(job)
+                        if assets.isDownloading || assets.isInstalling {
+                            taskRow(title: "Game Assets",
+                                    message: assets.isInstalling ? "Installing assets…" : assets.downloadProgressLabel,
+                                    progress: assets.totalBytes > 0 ? assets.downloadProgress : nil) {
+                                assets.cancelDownload()
+                            }
+                        }
+                        if updateAssistant.isRunning {
+                            taskRow(title: "Update Assistant", message: updateAssistant.statusMessage,
+                                    progress: updateAssistant.isDownloading ? updateAssistant.downloadProgress : nil) {
+                                updateAssistant.requestCancelDownload()
+                            }
                         }
                         if setup.installationTask != nil {
                             taskRow(
@@ -124,7 +135,9 @@ struct DownloadTrayView: View {
     }
 
     private var backgroundTaskCount: Int {
-        (installer.job == nil ? 0 : 1) + (setup.installationTask == nil ? 0 : 1)
+        (setup.installationTask == nil ? 0 : 1)
+            + (assets.isDownloading || assets.isInstalling ? 1 : 0)
+            + (updateAssistant.isRunning ? 1 : 0)
     }
 
     private var hasContent: Bool {
@@ -169,43 +182,6 @@ struct DownloadTrayView: View {
             Button("Cancel", action: cancel)
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-        }
-    }
-
-    private func installerRow(_ job: InstallerService.Job) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(job.title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .lineLimit(1)
-                    Spacer()
-                    Text(job.bytesText ?? jobKindLabel(job.kind))
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                }
-                if let progress = job.progress {
-                    ProgressView(value: progress)
-                        .progressViewStyle(.linear)
-                } else {
-                    ProgressView()
-                        .progressViewStyle(.linear)
-                }
-                Text(job.message)
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-            }
-        }
-    }
-
-    private func jobKindLabel(_ kind: InstallerService.Job.Kind) -> String {
-        switch kind {
-        case .download: return "Downloading"
-        case .install: return "Installing"
-        case .profile: return "Applying profile"
-        case .repair: return "Repairing"
-        case .runtime: return "Runtime"
         }
     }
 }

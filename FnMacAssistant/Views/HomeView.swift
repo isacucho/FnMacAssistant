@@ -5,10 +5,8 @@ import Combine
 struct HomeView: View {
     @Binding var selection: SidebarSection
     @ObservedObject private var setup = V3SetupModel.shared
-    @ObservedObject private var installer = InstallerService.shared
     @ObservedObject private var banner = RemoteBanner.shared
     @ObservedObject private var controller = V3InstallController.shared
-    @ObservedObject private var tweaks = V3InstallController.shared.tweaks
     @Environment(\.scenePhase) private var scenePhase
     @State private var copiedCreatorCode = false
     @State private var showingSetup = false
@@ -45,8 +43,17 @@ struct HomeView: View {
             await controller.refreshPinnedVersion()
             await setup.ensureIPAToolChecked()
         }
+        .task {
+            while !Task.isCancelled {
+                await controller.refreshTweakUpdateAvailability()
+                try? await Task.sleep(for: .seconds(7200))
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { refreshInstallation() }
+            if phase == .active {
+                refreshInstallation()
+                Task { await controller.refreshTweakUpdateAvailability() }
+            }
         }
         .onChange(of: setup.installationTask == nil) { _, finished in
             if finished { refreshInstallation() }
@@ -57,11 +64,6 @@ struct HomeView: View {
             Task { await setup.refreshSetupStatus() }
         }) {
             V3SetupView(model: setup, initialStep: setupStep, initialMethod: setupMethod)
-        }
-        .sheet(isPresented: $controller.pendingTweakPrompt) {
-            V3PostInstallTweaksSheet(model: tweaks, method: setup.method,
-                                     canApplyToInstalledGame: controller.canUpdateInstalledTweaks,
-                                     apply: controller.applyPostInstallTweaks)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard !controller.archiveBusy, setup.installationTask == nil,
@@ -84,21 +86,12 @@ struct HomeView: View {
                 IPADropHighlight(title: "Drop to use this IPA")
             }
         }
-        .alert("Fortnite Couldn’t Be Opened", isPresented: Binding(
-            get: { installer.lastError != nil },
-            set: { if !$0 { installer.lastError = nil } }
-        )) {
-            Button("OK", role: .cancel) { installer.lastError = nil }
-        } message: {
-            Text(installer.lastError ?? "")
-        }
     }
 
     private var systemAccent: Color { Color(nsColor: .controlAccentColor) }
 
     private func refreshInstallation() {
         controller.refreshInstalledVersion()
-        installer.refreshInstallState()
     }
 
     private func openSetup(_ step: V3SetupView.Step?, method: V3InstallMethod? = nil) {
@@ -112,10 +105,10 @@ struct HomeView: View {
         return nil
     }
 
-    private var heroSubtitle: String {
+    private var heroSubtitle: String? {
         switch controller.state {
-        case .busy(let status, _):
-            return status
+        case .busy:
+            return nil
         case .notInstalled:
             if setup.method == nil {
                 return "Play Fortnite on your Apple silicon Mac. Finish Setup to choose an installation method."
@@ -151,10 +144,12 @@ struct HomeView: View {
                 .minimumScaleFactor(0.6)
                 .foregroundStyle(.white)
 
-            Text(heroSubtitle)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(.white.opacity(0.85))
-                .fixedSize(horizontal: false, vertical: true)
+            if let heroSubtitle {
+                Text(heroSubtitle)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
@@ -203,16 +198,11 @@ struct HomeView: View {
     private var heroBackground: some View {
         ZStack {
             GeometryReader { geometry in
-                if let image = banner.image {
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
-                } else {
-                    LinearGradient(colors: [Color.accentColor.opacity(0.85), .purple.opacity(0.75), .black.opacity(0.9)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                }
+                (banner.image.map { Image(nsImage: $0) } ?? Image("HomeBannerFallback"))
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipped()
             }
             LinearGradient(colors: [.black.opacity(0.85), .black.opacity(0.35), .clear],
                            startPoint: .bottom, endPoint: .top)
@@ -243,10 +233,8 @@ struct HomeView: View {
     @ViewBuilder
     private var heroButton: some View {
         switch controller.state {
-        case .busy(let status, let progress):
-            primaryButton(progress.map { "\(status) \(Int(($0 * 100).rounded()))%" } ?? status,
-                          systemImage: "hourglass", enabled: false) {}
-            secondaryButton("Cancel", systemImage: "xmark") { setup.installationTask?.cancel() }
+        case .busy:
+            primaryButton("Cancel", systemImage: "xmark") { setup.installationTask?.cancel() }
         case .notInstalled:
             installMethodButton(setup.method == nil ? "Set Up and Install" : controller.installActionTitle,
                                 systemImage: setup.method == .exportIPA ? "square.and.arrow.up" : "square.and.arrow.down.on.square.fill",
@@ -255,16 +243,20 @@ struct HomeView: View {
             installMethodButton("Update to \(latest)", systemImage: "arrow.down.circle.fill",
                                 enabled: !installBlocked)
         case .ready:
-            primaryButton("Play", systemImage: "play.fill", action: play)
+            if let updates = controller.availableTweakUpdates {
+                primaryButton("Update Tweaks", systemImage: "arrow.triangle.2.circlepath") {
+                    controller.applyAvailableTweakUpdates()
+                    if controller.message != nil { selection = .dashboard }
+                }
+                .help(updates)
+            } else {
+                primaryButton("Play", systemImage: "play.fill", action: play)
+            }
         }
     }
 
     private func play() {
-        if installer.installKind.appURL != nil {
-            SystemIntegration.shared.playFortnite()
-        } else if let url = installation?.url {
-            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
-        }
+        SystemIntegration.shared.playFortnite()
     }
 
     private func reveal() {
@@ -307,6 +299,7 @@ struct HomeView: View {
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
+        .background(.black.opacity(0.2), in: Capsule())
     }
 
     private var ipaSourceMenu: some View {
@@ -341,6 +334,7 @@ struct HomeView: View {
         .menuStyle(.button)
         .buttonStyle(.bordered)
         .controlSize(.large)
+        .background(.black.opacity(0.2), in: Capsule())
         .fixedSize()
         .help(sourceDetail)
         .accessibilityLabel("IPA source: \(sourceTitle)")
@@ -355,6 +349,7 @@ struct HomeView: View {
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
+        .background(.black.opacity(0.2), in: Capsule())
         .fixedSize()
         .disabled(setup.installationTask != nil)
     }
@@ -367,16 +362,7 @@ struct HomeView: View {
 
     @ViewBuilder
     private var heroStatus: some View {
-        if setup.installationTask != nil {
-            if let progress = setup.installationProgress {
-                ProgressView(value: progress)
-                    .tint(.white)
-            } else {
-                ProgressView()
-                    .progressViewStyle(.linear)
-                    .tint(.white)
-            }
-        } else {
+        if setup.installationTask == nil {
             let message = controller.message ?? setup.installationStatus
             let reason = setup.method != nil ? controller.installUnavailableReason : nil
             let showsReason = reason != nil && reason != message && reason != heroSubtitle

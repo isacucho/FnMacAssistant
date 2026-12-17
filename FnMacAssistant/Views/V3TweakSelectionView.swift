@@ -54,8 +54,8 @@ final class V3TweakSelection: ObservableObject {
 
     @Published private(set) var tweaks: [V3Tweak] = []
     @Published private(set) var selected = Set<String>()
+    private(set) var isUsingCachedCatalogue = false
     @Published private(set) var status: String?
-    @Published private(set) var sourceWarning: String?
     private var overrides: [String: Bool] = [:]
     private var overridesKey: String?
     // Old preferences lack a source. Honor opt-outs without transferring consent.
@@ -63,7 +63,7 @@ final class V3TweakSelection: ObservableObject {
     private var catalog: V3TweakCatalog?
     private var pending = [String: Task<Void, Never>]()
 
-    func refresh() async {
+    func refresh(prefetchArtifacts: Bool = true) async {
         guard !Task.isCancelled else { return }
         pending.values.forEach { $0.cancel() }
         pending.removeAll()
@@ -87,13 +87,15 @@ final class V3TweakSelection: ObservableObject {
                 overrides[$0.preferenceID] ?? (legacyPreferences[$0.id] != false &&
                     $0.isSelectedByDefault)
             }.map(\.id))
+            isUsingCachedCatalogue = snapshot.isCached
             status = snapshot.isCached ? "Showing the last saved catalog." : nil
-            sourceWarning = snapshot.sourceWarning
             if tweaks.isEmpty {
                 status = snapshot.isCached ? "The saved catalog is empty." : "The catalog is empty."
             }
-            for tweak in tweaks where selected.contains(tweak.id) {
-                prefetch(tweak)
+            if prefetchArtifacts {
+                for tweak in tweaks where selected.contains(tweak.id) {
+                    prefetch(tweak)
+                }
             }
         } catch is CancellationError {
         } catch {
@@ -115,28 +117,6 @@ final class V3TweakSelection: ObservableObject {
             selected.remove(tweak.id)
             pending.removeValue(forKey: tweak.id)?.cancel()
         }
-    }
-
-    struct Snapshot {
-        fileprivate let overrides: [String: Bool]
-        fileprivate let selected: Set<String>
-        fileprivate let localDylibs: [LocalDylib]
-    }
-
-    func snapshot() -> Snapshot {
-        Snapshot(overrides: overrides, selected: selected, localDylibs: localDylibs)
-    }
-
-    func restore(_ snapshot: Snapshot) {
-        overrides = snapshot.overrides
-        if let overridesKey {
-            UserDefaults.standard.set(overrides, forKey: overridesKey)
-        }
-        for id in selected.subtracting(snapshot.selected) {
-            pending.removeValue(forKey: id)?.cancel()
-        }
-        selected = snapshot.selected.intersection(Set(tweaks.map(\.id)))
-        try? saveLocalDylibs(snapshot.localDylibs)
     }
 
     func artifacts(for selection: [V3Tweak]) async throws -> [URL] {
@@ -393,60 +373,6 @@ struct V3TweakSelectionView: View {
             }
             .frame(width: 250, alignment: .leading)
             .padding(14)
-        }
-    }
-}
-
-struct V3PostInstallTweaksSheet: View {
-    @ObservedObject var model: V3TweakSelection
-    let method: V3InstallMethod?
-    let canApplyToInstalledGame: Bool
-    let apply: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var initial: V3TweakSelection.Snapshot?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Choose Tweaks").font(.title2.weight(.semibold))
-                Text(canApplyToInstalledGame
-                     ? "Fortnite is installed. Pick the tweaks to use, then apply them to the installed game. You can change them later in the Dashboard."
-                     : "Fortnite is installed. Pick the tweaks to use. Changes take effect the next time you install with \(method?.title ?? "this method").")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(20)
-
-            Divider()
-
-            ScrollView {
-                V3TweakSelectionView(model: model, method: method)
-                    .padding(20)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            Divider()
-
-            HStack {
-                Spacer()
-                Button("Skip") {
-                    if let initial { model.restore(initial) }
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                Button("Apply") {
-                    apply()
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(model.tweaks.isEmpty && model.localDylibs.isEmpty)
-            }
-            .padding(16)
-        }
-        .frame(minWidth: 420, idealWidth: 560, maxWidth: 760, minHeight: 360, idealHeight: 560, maxHeight: 820)
-        .onAppear {
-            if initial == nil { initial = model.snapshot() }
         }
     }
 }
