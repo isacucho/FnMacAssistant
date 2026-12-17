@@ -342,7 +342,7 @@ struct V3SetupView: View {
                 Text("FnMacAssistant Setup").font(.subheadline.weight(.semibold))
                 Spacer()
                 HStack(spacing: 5) {
-                    ForEach(0..<stepCount) { index in
+                    ForEach(0..<stepCount, id: \.self) { index in
                         Capsule()
                             .fill(index <= stepIndex ? systemAccent : Color.secondary.opacity(0.2))
                             .frame(width: index == stepIndex ? 19 : 8, height: 4)

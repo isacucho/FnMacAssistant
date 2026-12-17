@@ -2,11 +2,11 @@ import Foundation
 
 enum V3TweakPython {
     // The KBM patch uses f-strings and otherwise relies on APIs available in CPython 3.6.
-    static let minimumVersionLabel = "3.6"
+    nonisolated static let minimumVersionLabel = "3.6"
     static let managedDirectory = URL.applicationSupportDirectory
         .appendingPathComponent("FnMacAssistant/Tools/Python/3.11.18-20261211", isDirectory: true)
 
-    struct Interpreter {
+    nonisolated struct Interpreter {
         let url: URL
         let major: Int
         let minor: Int
@@ -30,7 +30,7 @@ enum V3TweakPython {
         case download
     }
 
-    static func executable(in directory: URL) -> URL {
+    nonisolated static func executable(in directory: URL) -> URL {
         directory.appendingPathComponent("bin/python3")
     }
 

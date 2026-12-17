@@ -8,7 +8,7 @@ struct V3Tweak: Decodable, Identifiable, Sendable, Equatable {
         case python
         case both
 
-        var runsScript: Bool { self == .python || self == .both }
+        nonisolated var runsScript: Bool { self == .python || self == .both }
     }
 
     let id: String

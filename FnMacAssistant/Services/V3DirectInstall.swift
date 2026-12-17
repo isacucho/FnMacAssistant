@@ -57,7 +57,7 @@ nonisolated enum V3DirectInstall {
 
         let worker = Task.detached(priority: .userInitiated) {
             try await extract(ipa, replacement: replacement, optionalDylibs: dylibs.map(V3OptionalDylibs.read), patches: patches, substrate: substrate) { message, progress in
-                DispatchQueue.main.sync { status(message, progress) }
+                await status(message, progress)
                 ToolConsole.log("Direct Install", message)
             }
         }
@@ -87,7 +87,7 @@ nonisolated enum V3DirectInstall {
         ) else { throw CancellationError() }
         let worker = Task.detached(priority: .userInitiated) {
             try await updateInstalledTweaks(dylibs.map(V3OptionalDylibs.read), patches: patches, substrate: substrate, approved: identity) { message, progress in
-                DispatchQueue.main.sync { status(message, progress) }
+                await status(message, progress)
                 ToolConsole.log("Direct Install", message)
             }
         }
@@ -99,7 +99,7 @@ nonisolated enum V3DirectInstall {
     }
 
     private static func updateInstalledTweaks(
-        _ dylibs: [V3OptionalDylib], patches: BinaryPatches, substrate: [String: Data]?, approved: V3InstallIdentity, progress: (String, Double) -> Void
+        _ dylibs: [V3OptionalDylib], patches: BinaryPatches, substrate: [String: Data]?, approved: V3InstallIdentity, progress: (String, Double) async -> Void
     ) async throws {
         try V3OptionalDylibs.validateSelection(dylibs)
         let scratch = destination.deletingLastPathComponent()
@@ -114,7 +114,7 @@ nonisolated enum V3DirectInstall {
             guard result.status == 0 else { throw DirectInstallError(message: "Fortnite’s signature could not be verified. " + result.log) }
         }
 
-        progress("Staging Fortnite for the tweak update…", 0.12)
+        await progress("Staging Fortnite for the tweak update…", 0.12)
         let staged = scratch.appendingPathComponent("Fortnite.app", isDirectory: true)
         try stageBundleForTweakUpdate(from: destination, to: staged)
         try Task.checkCancellation()
@@ -127,7 +127,7 @@ nonisolated enum V3DirectInstall {
         try cleanSigningMetadata(in: staged)
         try verify(staged)
 
-        progress("Replacing and linking selected tweaks…", 0.34)
+        await progress("Replacing and linking selected tweaks…", 0.34)
         let binary = staged.appendingPathComponent(executable)
         let folder = staged.appendingPathComponent(V3OptionalDylibs.relativeFolder, isDirectory: true)
         let binaryValues = try binary.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
@@ -166,7 +166,7 @@ nonisolated enum V3DirectInstall {
             if previousScripts.isEmpty {
                 try stageBundleForTweakUpdate(from: binary, to: cleanBinary)
             }
-            progress("Applying binary patches to Fortnite…", 0.42)
+            await progress("Applying binary patches to Fortnite…", 0.42)
             try await applyBinaryPatches(patches, baseline: cleanBinary, binary: binary, scratch: scratch)
         }
         let undo = try prepareUndoReceipt(patches.receipt, clean: cleanBinary, app: staged)
@@ -176,7 +176,7 @@ nonisolated enum V3DirectInstall {
         if let substrate { try installSubstrate(substrate, into: staged, log: log) }
         try V3AdapterLoader.link(binary, additionalPaths: optional.paths)
 
-        progress("Signing the updated tweaks…", 0.62)
+        await progress("Signing the updated tweaks…", 0.62)
         for dylib in dylibs {
             let file = folder.appendingPathComponent(dylib.name)
             _ = try V3Compatibility.retarget(file, usesBundledSubstrate: substrate != nil)
@@ -192,11 +192,11 @@ nonisolated enum V3DirectInstall {
         try saveUndo(undo, clean: cleanBinary, signed: binary)
         try Task.checkCancellation()
 
-        progress("Installing the updated tweaks…", 0.95)
-        try V3InstallTransaction.commit(staged, to: destination, approved: approved) { try verify($0, cancellable: false) }
+        await progress("Installing the updated tweaks…", 0.95)
+        try await V3InstallTransaction.commit(staged, to: destination, approved: approved) { try verify($0, cancellable: false) }
         removePreviousUndo(from: info)
         LSRegisterURL(destination as CFURL, true)
-        progress("Tweaks updated.", 1)
+        await progress("Tweaks updated.", 1)
     }
 
     @discardableResult
@@ -469,7 +469,8 @@ nonisolated enum V3DirectInstall {
         if let enumerationError { throw enumerationError }
     }
 
-    static func command(_ executable: String, _ arguments: [String], log: URL, cancellable: Bool = true) throws -> V3CommandResult {
+    static func command(_ executable: String, _ arguments: [String], log: URL, cancellable: Bool = true,
+                        timeout: Duration = .seconds(900)) throws -> V3CommandResult {
         try Data().write(to: log)
         let logHandle = try FileHandle(forWritingTo: log)
         defer { try? logHandle.close() }
@@ -478,13 +479,26 @@ nonisolated enum V3DirectInstall {
         task.arguments = arguments
         task.standardOutput = logHandle
         task.standardError = logHandle
+        task.standardInput = FileHandle.nullDevice
         if cancellable { try Task.checkCancellation() }
         try task.runLogged("Direct Install", URL(fileURLWithPath: executable).lastPathComponent)
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
         while task.isRunning {
-            if cancellable && Task.isCancelled { task.terminate(); break }
+            let cancelled = cancellable && Task.isCancelled
+            if cancelled || clock.now >= deadline {
+                task.terminate()
+                let graceDeadline = clock.now + .seconds(2)
+                while task.isRunning && clock.now < graceDeadline {
+                    Thread.sleep(forTimeInterval: 0.05)
+                }
+                if task.isRunning { Darwin.kill(task.processIdentifier, SIGKILL) }
+                task.waitUntilExit()
+                if cancelled { throw CancellationError() }
+                throw DirectInstallError(message: "\(task.executableURL?.lastPathComponent ?? executable) timed out.")
+            }
             Thread.sleep(forTimeInterval: 0.1)
         }
-        task.waitUntilExit()
         if cancellable { try Task.checkCancellation() }
         let reader = try FileHandle(forReadingFrom: log)
         defer { try? reader.close() }
@@ -509,7 +523,7 @@ nonisolated enum V3DirectInstall {
 
     private static func extract(
         _ input: URL, replacement: V3InstallIdentity?, optionalDylibs: [V3OptionalDylib], patches: BinaryPatches, substrate: [String: Data]?,
-        progress: (String, Double) -> Void
+        progress: (String, Double) async -> Void
     ) async throws {
         let replacedInfo = replacement == nil ? nil : installationInfo(in: destination)
         let out = destination.deletingLastPathComponent()
@@ -533,7 +547,7 @@ nonisolated enum V3DirectInstall {
         let expanded = scratch.appendingPathComponent("Expanded", isDirectory: true)
         try fm.createDirectory(at: expanded, withIntermediateDirectories: false)
 
-        progress("Extracting the IPA…", 0.08)
+        await progress("Extracting the IPA…", 0.08)
         let unpack = try command("/usr/bin/tar", [
             "-xkf", input.path, "--safe-writes", "--no-same-owner", "--no-same-permissions", "--no-acls", "--no-fflags",
             "-C", expanded.path
@@ -542,7 +556,7 @@ nonisolated enum V3DirectInstall {
             throw DirectInstallError(message: "Extraction failed (exit code \(unpack.status)).\n\(unpack.log)")
         }
 
-        progress("Checking the app bundle…", 0.30)
+        await progress("Checking the app bundle…", 0.30)
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey, .linkCountKey]
         let payload = expanded.appendingPathComponent("Payload", isDirectory: true)
         let payloadValues = try? payload.resourceValues(forKeys: Set(keys))
@@ -602,19 +616,19 @@ nonisolated enum V3DirectInstall {
                                  ofItemAtPath: executableURL.path)
         }
 
-        progress("Checking the tested IPA list…", 0.35)
+        await progress("Checking the tested IPA list…", 0.35)
         let resources = try expandResources(in: scratch)
         let registryStatus = V3SupportedBuilds.refresh(resources: resources)
         ToolConsole.log("Direct Install", registryStatus)
         try Task.checkCancellation()
         let validation = try V3Compatibility.patchKnownBuild(bundle)
-        let report = try V3Compatibility.prepare(bundle, scratch: scratch, resources: resources,
+        let report = try await V3Compatibility.prepare(bundle, scratch: scratch, resources: resources,
                                   validation: validation, optionalDylibs: optionalDylibs, substrate: substrate, progress: progress)
         let cleanBinary = scratch.appendingPathComponent("CleanExecutable")
         var undo: UndoReceipt?
         defer { discardUncommittedUndo(undo) }
         if !patches.scripts.isEmpty {
-            progress("Applying binary patches to Fortnite…", 0.79)
+            await progress("Applying binary patches to Fortnite…", 0.79)
             let links = optionalDylibs.map { V3AdapterLoader.optionalPrefix + $0.name }
             try V3AdapterLoader.removeOptionalLinks(from: executableURL, names: Set(links))
             try stageBundleForTweakUpdate(from: executableURL, to: cleanBinary)
@@ -623,7 +637,7 @@ nonisolated enum V3DirectInstall {
             try V3AdapterLoader.link(executableURL, additionalPaths: links)
             try V3Compatibility.signMainBundle(bundle, scratch: scratch)
         }
-        progress("Verifying the signed game bundle…", 0.82)
+        await progress("Verifying the signed game bundle…", 0.82)
         let verified = try command("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle.path],
                                    log: scratch.appendingPathComponent("game-signature.log"))
         guard verified.status == 0 else {
@@ -632,10 +646,11 @@ nonisolated enum V3DirectInstall {
         try saveUndo(undo, clean: cleanBinary, signed: executableURL)
         try preserveQuarantine(from: input, to: bundle)
         try Task.checkCancellation()
-        guard DispatchQueue.main.sync(execute: { FortniteContainerWriteGuard.confirmCanModifyContainer() }) else { throw CancellationError() }
+        let canModify = await MainActor.run { FortniteContainerWriteGuard.confirmCanModifyContainer() }
+        guard canModify else { throw CancellationError() }
         try Task.checkCancellation()
-        progress("Installing Fortnite in Applications…", 0.95)
-        try V3InstallTransaction.commit(bundle, to: destination, approved: replacement, verify: { target in
+        await progress("Installing Fortnite in Applications…", 0.95)
+        try await V3InstallTransaction.commit(bundle, to: destination, approved: replacement, verify: { target in
             let check = try command("/usr/bin/codesign", ["--verify", "--deep", "--strict", target.path],
                                     log: scratch.appendingPathComponent("installed-signature.log"), cancellable: false)
             guard check.status == 0 else {
@@ -645,7 +660,7 @@ nonisolated enum V3DirectInstall {
         if let replacedInfo { removePreviousUndo(from: replacedInfo) }
         LSRegisterURL(destination as CFURL, true)
         saveInstallReport(Data(report.utf8))
-        progress("Fortnite installed.", 1)
+        await progress("Fortnite installed.", 1)
     }
 
     private static func expandResources(in scratch: URL) throws -> URL {
@@ -832,28 +847,17 @@ nonisolated enum V3Compatibility {
 
     static func prepare(
         _ app: URL, scratch: URL, resources: URL, validation: V3BuildValidationReceipt,
-        optionalDylibs: [V3OptionalDylib], substrate: [String: Data]?, progress: (String, Double) -> Void
-    ) throws -> String {
+        optionalDylibs: [V3OptionalDylib], substrate: [String: Data]?, progress: (String, Double) async -> Void
+    ) async throws -> String {
         try V3OptionalDylibs.validateSelection(optionalDylibs)
         let frameworks = app.appendingPathComponent("Frameworks", isDirectory: true)
         try fm.createDirectory(at: frameworks, withIntermediateDirectories: true)
         let optional=try V3OptionalDylibs.install(optionalDylibs,into:app)
-        progress("Applying compatibility fixes…", 0.50)
-        guard let iterator = fm.enumerator(at: app, includingPropertiesForKeys: [.isRegularFileKey]) else {
-            throw fail("Could not enumerate the bundle.")
-        }
-        var binaries = [URL]()
-        var bundles = [URL]()
+        await progress("Applying compatibility fixes…", 0.50)
+        let contents = try bundleContents(at: app)
+        var binaries = contents.binaries
+        let bundles = contents.bundles
         var report = ["FnMacAssistant — Direct Install compatibility preparation", "Original IPA preserved. This copy uses local ad-hoc signing without an Apple ID.", "Compatibility adapters: memory estimate, landscape window, playback audio and UDP socket binding."]
-        for case let item as URL in iterator {
-            if ["app","appex","framework"].contains(item.pathExtension) { bundles.append(item) }
-            guard (try item.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile == true else { continue }
-            let handle = try FileHandle(forReadingFrom: item)
-            let head = try handle.read(upToCount: 4) ?? Data()
-            try handle.close()
-            if headerIsMachO(head) { binaries.append(item) }
-        }
-        guard !binaries.isEmpty else { throw fail("The IPA contains no recognized binaries.") }
         report.append(validation.report)
         report.append(contentsOf:optional.report)
         report.append("Located the unique UTF-16 memory-configuration constant by content; RequiredEntitlements → OptionalEntitlements.")
@@ -920,10 +924,10 @@ nonisolated enum V3Compatibility {
         }
         try V3DirectInstall.cleanSigningMetadata(in: app)
         for (index, binary) in binaries.enumerated() {
-            progress("Signing \(binary.lastPathComponent)…", 0.60 + 0.16 * Double(index) / Double(binaries.count))
+            await progress("Signing \(binary.lastPathComponent)…", 0.60 + 0.16 * Double(index) / Double(binaries.count))
             try sign(binary)
         }
-        progress("Signing Fortnite and its extensions…", 0.77)
+        await progress("Signing Fortnite and its extensions…", 0.77)
         for bundle in bundles.sorted(by: { $0.pathComponents.count > $1.pathComponents.count }) { try sign(bundle) }
         report.append("Local entitlements: sandbox, network.client, network.server, disable-library-validation and device.audio-input. No restricted iOS memory entitlements are added.")
         report.append("No ARM64 instructions, gameplay controls or global macOS settings were changed.")
@@ -934,6 +938,24 @@ nonisolated enum V3Compatibility {
         }
         try signMainBundle(app, scratch: scratch)
         return report.joined(separator: "\n")
+    }
+
+    private static func bundleContents(at app: URL) throws -> (binaries: [URL], bundles: [URL]) {
+        guard let iterator = fm.enumerator(at: app, includingPropertiesForKeys: [.isRegularFileKey]) else {
+            throw fail("Could not enumerate the bundle.")
+        }
+        var binaries = [URL]()
+        var bundles = [URL]()
+        for case let item as URL in iterator {
+            if ["app","appex","framework"].contains(item.pathExtension) { bundles.append(item) }
+            guard (try item.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile == true else { continue }
+            let handle = try FileHandle(forReadingFrom: item)
+            let head = try handle.read(upToCount: 4) ?? Data()
+            try handle.close()
+            if headerIsMachO(head) { binaries.append(item) }
+        }
+        guard !binaries.isEmpty else { throw fail("The IPA contains no recognized binaries.") }
+        return (binaries, bundles)
     }
 
     static func signMainBundle(_ app: URL, scratch: URL) throws {
@@ -1015,14 +1037,16 @@ nonisolated enum V3InstallTransaction {
     }
 
     static func commit(_ staged: URL, to target: URL, approved: V3InstallIdentity?,
-                       verify: (URL) throws -> Void) throws {
+                       verify: (URL) throws -> Void) async throws {
         let lock = try DirectInstallResources.acquireLock(target)
         defer { flock(lock,LOCK_UN); Darwin.close(lock) }
         let current = try existing(at:target,allowExternal:approved?.external == true)
         guard current == approved else { throw V3InstallTransactionError("The destination changed or replacement was not confirmed. Start installation again.") }
-        guard !DispatchQueue.main.sync(execute: { FortniteContainerWriteGuard.isMainFortniteAppRunning() }) else {
+        let isRunning = await MainActor.run { FortniteContainerWriteGuard.isMainFortniteAppRunning() }
+        guard !isRunning else {
             throw V3InstallTransactionError("Quit Fortnite before replacing the installation.")
         }
+        try Task.checkCancellation()
         guard V3DirectInstall.isStandalone(at: staged), let candidateID = try entry(staged) else { throw V3InstallTransactionError("The prepared application is missing.") }
         let backupFolder = target.deletingLastPathComponent()
             .appendingPathComponent(".FnMacPrevious-\(UUID().uuidString).noindex", isDirectory: true)

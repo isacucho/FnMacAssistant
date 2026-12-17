@@ -19,7 +19,7 @@ struct FileHelper {
     }
 }
 
-enum AppTempDirectory {
+nonisolated enum AppTempDirectory {
     static let settingsKey = "appTempFolderPath"
     private static let legacyUpdateAssistantKey = "updateAssistantTempFolderPath"
 

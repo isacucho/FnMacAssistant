@@ -9,12 +9,13 @@
 import Foundation
 import SwiftUI
 import Combine
+import Synchronization
 
 @MainActor
 final class DataManagementManager: ObservableObject {
     static let shared = DataManagementManager()
 
-    private final class MoveCancellationState: @unchecked Sendable {
+    nonisolated private final class MoveCancellationState: @unchecked Sendable {
         private let lock = NSLock()
         private var cancelled = false
 
@@ -513,19 +514,12 @@ final class DataManagementManager: ObservableObject {
             throw DataManagementError.archiveImportFailed
         }
 
-        guard Self.validateZipArchive(at: archiveURL) else {
-            throw DataManagementError.invalidArchiveFile
-        }
-
         let importRootURL: URL
         if !currentFortniteGamePath.isEmpty {
             importRootURL = URL(fileURLWithPath: currentFortniteGamePath, isDirectory: true)
         } else {
             importRootURL = containerFortniteGameURL(container: container)
         }
-
-        let fm = FileManager.default
-        try fm.createDirectory(at: importRootURL, withIntermediateDirectories: true)
 
         isImportingArchive = true
         archiveProgress = 0
@@ -536,12 +530,22 @@ final class DataManagementManager: ObservableObject {
             archiveProgressLabel = ""
         }
 
-        let allEntries = Self.zipArchiveEntryList(at: archiveURL)
-        let fileEntries = allEntries.filter { !$0.hasSuffix("/") }
-        let totalEntries = max(fileEntries.count, 1)
-        var importedEntries = 0
-        var seenEntries = Set<String>()
-        var bufferedOutput = ""
+        let totalEntries = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Int, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard Self.validateZipArchive(at: archiveURL) else {
+                    continuation.resume(throwing: DataManagementError.invalidArchiveFile)
+                    return
+                }
+                let fileEntries = Self.zipArchiveEntryList(at: archiveURL).filter { !$0.hasSuffix("/") }
+                continuation.resume(returning: max(fileEntries.count, 1))
+            }
+        }
+
+        try Task.checkCancellation()
+        guard FortniteContainerWriteGuard.confirmCanModifyContainer() else {
+            throw DataManagementError.fortniteRunning
+        }
+        try FileManager.default.createDirectory(at: importRootURL, withIntermediateDirectories: true)
 
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -553,39 +557,35 @@ final class DataManagementManager: ObservableObject {
                 process.standardOutput = outputPipe
                 process.standardError = outputPipe
 
-                outputPipe.fileHandleForReading.readabilityHandler = { handle in
-                    let data = handle.availableData
-                    guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
-                    bufferedOutput.append(chunk)
+                process.standardInput = FileHandle.nullDevice
+                do {
+                    try process.runLogged("unzip", "Extract archive")
+                } catch {
+                    continuation.resume(throwing: DataManagementError.archiveImportFailed)
+                    return
+                }
 
-                    while let newline = bufferedOutput.firstIndex(of: "\n") {
-                        let line = String(bufferedOutput[..<newline])
+                var seenEntries = Set<String>()
+                var bufferedOutput = Data()
+                while true {
+                    let data = outputPipe.fileHandleForReading.availableData
+                    if data.isEmpty { break }
+                    bufferedOutput.append(data)
+                    while let newline = bufferedOutput.firstIndex(of: 10) {
+                        let line = String(decoding: bufferedOutput[..<newline], as: UTF8.self)
                         bufferedOutput.removeSubrange(...newline)
+                        guard let entry = Self.parseUnzipProcessedEntry(line),
+                              !entry.hasSuffix("/"), seenEntries.insert(entry).inserted else { continue }
 
-                        guard let entry = Self.parseUnzipProcessedEntry(line) else { continue }
-                        guard !entry.hasSuffix("/") else { continue }
-                        guard seenEntries.insert(entry).inserted else { continue }
-
-                        importedEntries += 1
-                        let phase = min(1, Double(importedEntries) / Double(totalEntries))
-                        let overall = min(0.985, phase)
+                        let importedEntries = seenEntries.count
+                        let overall = min(0.985, Double(importedEntries) / Double(totalEntries))
                         DispatchQueue.main.async {
                             self.archiveProgress = overall
                             self.archiveProgressLabel = "Importing archive... \(importedEntries)/\(totalEntries)"
                         }
                     }
                 }
-
-                do {
-                    try process.runLogged("unzip", "Extract archive")
-                } catch {
-                    outputPipe.fileHandleForReading.readabilityHandler = nil
-                    continuation.resume(throwing: DataManagementError.archiveImportFailed)
-                    return
-                }
-
                 process.waitUntilExit()
-                outputPipe.fileHandleForReading.readabilityHandler = nil
 
                 guard process.terminationStatus == 0 else {
                     continuation.resume(throwing: DataManagementError.archiveImportFailed)
@@ -635,7 +635,6 @@ final class DataManagementManager: ObservableObject {
         try fm.createDirectory(at: destinationPersistentURL, withIntermediateDirectories: true)
 
         let totalFiles = max(Self.regularFileCount(in: sourceFolderURL), 1)
-        var importedFiles = 0
 
         isImportingArchive = true
         archiveProgress = 0
@@ -649,6 +648,8 @@ final class DataManagementManager: ObservableObject {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
+                    let fm = FileManager.default
+                    var importedFiles = 0
                     guard let enumerator = fm.enumerator(
                         at: sourceFolderURL,
                         includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
@@ -683,9 +684,10 @@ final class DataManagementManager: ObservableObject {
                         importedFiles += 1
                         let phase = min(1, Double(importedFiles) / Double(totalFiles))
                         let overall = min(0.985, phase)
+                        let label = "Importing folder... \(importedFiles)/\(totalFiles)"
                         DispatchQueue.main.async {
                             self.archiveProgress = overall
-                            self.archiveProgressLabel = "Importing folder... \(importedFiles)/\(totalFiles)"
+                            self.archiveProgressLabel = label
                         }
                     }
 
@@ -1310,22 +1312,31 @@ final class DataManagementManager: ObservableObject {
                 var dotBasedProcessedBytes: UInt64 = 0
                 var entryBasedProcessedBytes: UInt64 = 0
                 var seenEntries = Set<String>()
-                var bufferedOutput = ""
+                var bufferedOutput = Data()
 
-                outputPipe.fileHandleForReading.readabilityHandler = { handle in
-                    let data = handle.availableData
-                    guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
-                    let dotCount = UInt64(chunk.reduce(into: 0) { count, character in
-                        if character == "." { count += 1 }
+                process.standardInput = FileHandle.nullDevice
+                do {
+                    try process.runLogged("zip", "Create archive")
+                } catch {
+                    try? fm.removeItem(at: tempZipURL)
+                    continuation.resume(throwing: DataManagementError.archiveCreationFailed)
+                    return
+                }
+
+                while true {
+                    let data = outputPipe.fileHandleForReading.availableData
+                    if data.isEmpty { break }
+                    let dotCount = UInt64(data.reduce(into: 0) { count, byte in
+                        if byte == 46 { count += 1 }
                     })
                     if dotCount > 0 {
                         let increment = dotCount * zipDotSizeBytes
                         dotBasedProcessedBytes = min(totalSourceBytes, dotBasedProcessedBytes + increment)
                     }
-                    bufferedOutput.append(chunk)
+                    bufferedOutput.append(data)
 
-                    while let newline = bufferedOutput.firstIndex(of: "\n") {
-                        let line = String(bufferedOutput[..<newline])
+                    while let newline = bufferedOutput.firstIndex(of: 10) {
+                        let line = String(decoding: bufferedOutput[..<newline], as: UTF8.self)
                         bufferedOutput.removeSubrange(...newline)
 
                         guard let entry = Self.parseZipAddedEntry(line) else { continue }
@@ -1359,30 +1370,7 @@ final class DataManagementManager: ObservableObject {
                     }
                 }
 
-                do {
-                    try process.runLogged("zip", "Create archive")
-                } catch {
-                    outputPipe.fileHandleForReading.readabilityHandler = nil
-                    try? fm.removeItem(at: tempZipURL)
-                    continuation.resume(throwing: DataManagementError.archiveCreationFailed)
-                    return
-                }
-
-                while process.isRunning {
-                    let archiveBytes = Self.fileSizeOnDisk(at: tempZipURL)
-                    let fallbackPhase = min(0.985, Double(archiveBytes) / Double(totalSourceBytes))
-                    let fallbackOverall = 0.13 + (0.855 * fallbackPhase)
-                    DispatchQueue.main.async {
-                        self.archiveProgress = max(self.archiveProgress, fallbackOverall)
-                        if dotBasedProcessedBytes == 0 && entryBasedProcessedBytes == 0 {
-                            self.archiveProgressLabel = "Compressing archive..."
-                        }
-                    }
-                    Thread.sleep(forTimeInterval: 0.12)
-                }
                 process.waitUntilExit()
-
-                outputPipe.fileHandleForReading.readabilityHandler = nil
 
                 guard process.terminationStatus == 0 else {
                     try? fm.removeItem(at: tempZipURL)
@@ -1390,7 +1378,7 @@ final class DataManagementManager: ObservableObject {
                     return
                 }
 
-                DispatchQueue.main.sync {
+                DispatchQueue.main.async {
                     self.archiveProgress = max(self.archiveProgress, 0.987)
                     self.archiveProgressLabel = "Validating archive..."
                 }
@@ -1400,7 +1388,7 @@ final class DataManagementManager: ObservableObject {
                     return
                 }
 
-                DispatchQueue.main.sync {
+                DispatchQueue.main.async {
                     self.archiveProgress = max(self.archiveProgress, 0.995)
                     self.archiveProgressLabel = "Finalizing archive..."
                 }
@@ -1426,8 +1414,7 @@ final class DataManagementManager: ObservableObject {
         cancellationState: MoveCancellationState
     ) async throws {
         let totalBytes = max(directorySize(at: sourceURL), 1)
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
+        let totalLabel = ByteCountFormatter.string(fromByteCount: Int64(totalBytes), countStyle: .file)
 
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -1438,8 +1425,7 @@ final class DataManagementManager: ObservableObject {
                         to: targetURL,
                         progress: { copiedBytes in
                             let progress = min(1, Double(copiedBytes) / Double(totalBytes))
-                            let copiedLabel = formatter.string(fromByteCount: Int64(copiedBytes))
-                            let totalLabel = formatter.string(fromByteCount: Int64(totalBytes))
+                            let copiedLabel = ByteCountFormatter.string(fromByteCount: Int64(copiedBytes), countStyle: .file)
                             DispatchQueue.main.async {
                                 guard !self.isCancellingMove else { return }
                                 self.moveProgress = progress
@@ -1475,10 +1461,10 @@ final class DataManagementManager: ObservableObject {
     nonisolated private static func copyDirectoryRecursivelyWithProgress(
         from sourceURL: URL,
         to targetURL: URL,
-        progress: @escaping @Sendable (UInt64) -> Void,
-        currentItem: @escaping @Sendable (String) -> Void = { _ in },
-        shouldCancel: @escaping @Sendable () -> Bool = { false },
-        onCreate: @escaping @Sendable (URL) -> Void = { _ in }
+        progress: (UInt64) -> Void,
+        currentItem: (String) -> Void = { _ in },
+        shouldCancel: () -> Bool = { false },
+        onCreate: (URL) -> Void = { _ in }
     ) throws {
         let fm = FileManager.default
         let sourcePath = sourceURL.path
@@ -1550,23 +1536,23 @@ final class DataManagementManager: ObservableObject {
     nonisolated private static func copyFileWithoutChunking(
         from sourceURL: URL,
         to destinationURL: URL,
-        onProgress: @escaping @Sendable (UInt64) -> Void = { _ in }
+        onProgress: (UInt64) -> Void = { _ in }
     ) throws -> UInt64 {
         let fm = FileManager.default
         if fm.fileExists(atPath: destinationURL.path) {
             try fm.removeItem(at: destinationURL)
         }
 
-        var copyError: Error?
+        let copyError = Mutex<Error?>(nil)
         let copyQueue = DispatchQueue(label: "fnmacassistant.copyfile", qos: .userInitiated)
         let group = DispatchGroup()
         group.enter()
         copyQueue.async {
             defer { group.leave() }
             do {
-                try fm.copyItem(at: sourceURL, to: destinationURL)
+                try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
             } catch {
-                copyError = error
+                copyError.withLock { $0 = error }
             }
         }
 
@@ -1575,8 +1561,8 @@ final class DataManagementManager: ObservableObject {
             onProgress(currentSize)
         }
 
-        if let copyError {
-            throw copyError
+        if let error = copyError.withLock({ $0 }) {
+            throw error
         }
 
         let attributes = try fm.attributesOfItem(atPath: sourceURL.path)
@@ -1655,13 +1641,14 @@ final class DataManagementManager: ObservableObject {
         process.arguments = ["-Z1", archiveURL.path]
         let outputPipe = Pipe()
         process.standardOutput = outputPipe
-        process.standardError = Pipe()
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
 
         do {
             try process.runLogged("unzip", "Inspect archive")
+            let data = outputPipe.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
             guard process.terminationStatus == 0 else { return [] }
-            let data = outputPipe.fileHandleForReading.readDataToEndOfFile()
             guard let text = String(data: data, encoding: .utf8) else { return [] }
             return text
                 .split(whereSeparator: \.isNewline)
@@ -1696,6 +1683,7 @@ final class DataManagementManager: ObservableObject {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
         process.arguments = ["-tqq", archiveURL.path]
+        process.standardInput = FileHandle.nullDevice
 
         do {
             try process.runLogged("unzip", "Validate archive")

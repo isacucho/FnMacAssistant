@@ -193,15 +193,17 @@ enum V3UnfairPlaySetup {
         guard process.terminationReason == .exit, process.terminationStatus == 0 else {
             throw Failure.notUnfairPlay
         }
-        return String(decoding: output.finish(waitingUpTo: .seconds(1)), as: UTF8.self)
+        return String(decoding: await output.finish(waitingUpTo: .seconds(1)), as: UTF8.self)
     }
 
     nonisolated private final class BoundedOutput: @unchecked Sendable {
         let pipe = Pipe()
         private let limit: Int
-        private let lock = NSLock()
-        private let done = DispatchSemaphore(value: 0)
+        private let queue = DispatchQueue(label: "FnMacAssistant.UnfairPlayProbeOutput", qos: .utility)
+        private var source: DispatchSourceRead?
         private var buffer = Data()
+        private var finished = false
+        private var waiter: CheckedContinuation<Data, Never>?
 
         init(limit: Int) {
             self.limit = limit
@@ -210,29 +212,49 @@ enum V3UnfairPlaySetup {
         func start() {
             try? pipe.fileHandleForWriting.close()
             let reader = pipe.fileHandleForReading
-            DispatchQueue.global(qos: .utility).async { [self] in
-                while true {
+            queue.async { [self] in
+                let source = DispatchSource.makeReadSource(fileDescriptor: reader.fileDescriptor, queue: queue)
+                source.setEventHandler { [weak self] in
+                    guard let self else { return }
                     let chunk = reader.availableData
-                    if chunk.isEmpty { break }
-                    lock.lock()
-                    let room = max(0, limit - buffer.count)
-                    if room > 0 { buffer.append(chunk.prefix(room)) }
-                    lock.unlock()
+                    if chunk.isEmpty {
+                        complete()
+                    } else {
+                        let room = max(0, limit - buffer.count)
+                        buffer.append(chunk.prefix(room))
+                    }
                 }
-                try? reader.close()
-                done.signal()
+                source.setCancelHandler { try? reader.close() }
+                self.source = source
+                source.activate()
             }
         }
 
-        func finish(waitingUpTo timeout: DispatchTimeInterval) -> Data {
-            _ = done.wait(timeout: .now() + timeout)
-            lock.lock()
-            defer { lock.unlock() }
-            return buffer
+        func finish(waitingUpTo timeout: DispatchTimeInterval) async -> Data {
+            await withCheckedContinuation { continuation in
+                queue.async { [self] in
+                    if finished {
+                        continuation.resume(returning: buffer)
+                    } else {
+                        waiter = continuation
+                        queue.asyncAfter(deadline: .now() + timeout) { [self] in complete() }
+                    }
+                }
+            }
+        }
+
+        private func complete() {
+            guard !finished else { return }
+            finished = true
+            source?.cancel()
+            source = nil
+            waiter?.resume(returning: buffer)
+            waiter = nil
         }
 
         func close() {
             try? pipe.fileHandleForWriting.close()
+            queue.async { [self] in complete() }
         }
     }
 

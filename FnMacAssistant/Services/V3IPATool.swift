@@ -133,7 +133,7 @@ enum V3IPATool {
         guard email.contains("@"), validTerminalInput(email), validTerminalInput(password) else {
             throw Failure.invalidInput
         }
-        let result = try await run(executable, ["auth", "login", "--format", "json"]) { prompt in
+        let result = try await run(executable, ["auth", "login", "--format", "json"], answer: { prompt in
             switch prompt {
             case .email:
                 return email
@@ -149,7 +149,7 @@ enum V3IPATool {
             case .keychain:
                 throw Failure.rejected("access the macOS Keychain")
             }
-        }
+        })
 
         guard result.status == 0, let response = responses(in: result.output).last,
               response.success == true, let confirmedEmail = response.email,
