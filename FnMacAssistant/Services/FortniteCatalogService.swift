@@ -58,7 +58,9 @@ struct FortniteCatalogService {
         components.queryItems = [
             URLQueryItem(name: "id", value: String(Self.appStoreID)),
             URLQueryItem(name: "country", value: country),
-            URLQueryItem(name: "entity", value: "software")
+            URLQueryItem(name: "entity", value: "software"),
+            // Ignoring the local cache still allows Apple's CDN to serve an older listing.
+            URLQueryItem(name: "_", value: UUID().uuidString)
         ]
         guard let url = components.url else {
             throw CatalogError.unexpectedResponse
