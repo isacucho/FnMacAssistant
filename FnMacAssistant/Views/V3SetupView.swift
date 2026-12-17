@@ -11,6 +11,7 @@ struct V3PreferencesView: View {
     @ObservedObject private var model = V3SetupModel.shared
     @AppStorage("v3ShowUnfinishedSetup") private var showUnfinishedSetup = true
     @State private var showingSetup = false
+    @State private var showingMethodSelector = false
     @State private var setupStep: V3SetupView.Step?
     @State private var confirmingAccountChange = false
     @State private var confirmingEnrollmentReset = false
@@ -30,7 +31,7 @@ struct V3PreferencesView: View {
                     .foregroundStyle(model.completed ? Color.green : Color.orange)
                 HStack {
                     Button("Open Setup…") { openSetup(nil) }
-                    Button("Change Installation Method…") { openSetup(.method) }
+                    Button("Change Installation Method…") { showingMethodSelector = true }
                 }
             case .ipaTool:
                 ipaToolSettings
@@ -95,6 +96,11 @@ struct V3PreferencesView: View {
             } else {
                 V3SetupView(model: model, initialStep: setupStep, initialMethod: category == .sidelight ? .sideloading : nil)
             }
+        }
+        .sheet(isPresented: $showingMethodSelector, onDismiss: {
+            Task { await model.refreshSetupStatus() }
+        }) {
+            V3SetupView(model: model, methodOnly: true)
         }
         .confirmationDialog("Switch the IPATool Apple Account?", isPresented: $confirmingAccountChange, titleVisibility: .visible) {
             Button("Sign Out and Switch") {
@@ -305,6 +311,7 @@ struct V3SetupView: View {
     @ObservedObject private var tweaks = V3InstallController.shared.tweaks
     var initialStep: Step? = nil
     var initialMethod: V3InstallMethod? = nil
+    var methodOnly = false
     @AppStorage("v3SetupStep") private var step = Step.welcome
     @AppStorage("v3DraftInstallMethod") private var draftMethod = ""
     @State private var signingEmail = ""
@@ -335,26 +342,28 @@ struct V3SetupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 10) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(systemAccent)
-                Text("FnMacAssistant Setup").font(.subheadline.weight(.semibold))
-                Spacer()
-                HStack(spacing: 5) {
-                    ForEach(0..<stepCount, id: \.self) { index in
-                        Capsule()
-                            .fill(index <= stepIndex ? systemAccent : Color.secondary.opacity(0.2))
-                            .frame(width: index == stepIndex ? 19 : 8, height: 4)
+            if !methodOnly {
+                HStack(spacing: 10) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(systemAccent)
+                    Text("FnMacAssistant Setup").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    HStack(spacing: 5) {
+                        ForEach(0..<stepCount, id: \.self) { index in
+                            Capsule()
+                                .fill(index <= stepIndex ? systemAccent : Color.secondary.opacity(0.2))
+                                .frame(width: index == stepIndex ? 19 : 8, height: 4)
+                        }
                     }
+                    .accessibilityLabel("Step \(stepIndex + 1) of \(stepCount)")
                 }
-                .accessibilityLabel("Step \(stepIndex + 1) of \(stepCount)")
+                .padding(12)
+                .background(systemAccent.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
             }
-            .padding(12)
-            .background(systemAccent.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    switch step {
+                    switch methodOnly ? .method : step {
                     case .welcome: welcome
                     case .appleAccount: IPAToolPane(model: model)
                     case .compatibility: V3UnfairPlayControls(model: model)
@@ -379,13 +388,13 @@ struct V3SetupView: View {
 
             Divider()
             HStack {
-                Button("Close") { dismiss() }
+                Button(methodOnly ? "Cancel" : "Close") { dismiss() }
                     .disabled(model.busy || scanning || model.downloadingSidelight)
-                if step != .welcome {
+                if !methodOnly && step != .welcome {
                     Button("Back", action: goBack).disabled(model.busy || scanning || model.downloadingSidelight)
                 }
                 Spacer()
-                switch step {
+                switch methodOnly ? .method : step {
                 case .welcome:
                     Button("Continue") { step = .appleAccount }
                         .buttonStyle(.borderedProminent)
@@ -398,23 +407,33 @@ struct V3SetupView: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(model.busy)
                 case .method:
-                    Button(previousInstallation == nil ? "Continue" : "Review Containers") {
-                        guard canReviewContainers else { return }
-                        guard previousInstallation != nil else {
-                            step = .tweaks
-                            return
+                    if methodOnly {
+                        Button("Save") {
+                            model.setMethod(selectedMethod)
+                            dismiss()
                         }
-                        selectedPaths.removeAll()
-                        containersBlockedFromTrash.removeAll()
-                        emptiedContainerPaths.removeAll()
-                        canContinueAfterEmptying = false
-                        retryEmptyFoldersAfterPermission = false
-                        candidates.removeAll()
-                        step = .containers
-                        scan()
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!canReviewContainers)
+                    } else {
+                        Button(previousInstallation == nil ? "Continue" : "Review Containers") {
+                            guard canReviewContainers else { return }
+                            guard previousInstallation != nil else {
+                                step = .tweaks
+                                return
+                            }
+                            selectedPaths.removeAll()
+                            containersBlockedFromTrash.removeAll()
+                            emptiedContainerPaths.removeAll()
+                            canContinueAfterEmptying = false
+                            retryEmptyFoldersAfterPermission = false
+                            candidates.removeAll()
+                            step = .containers
+                            scan()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!canReviewContainers)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!canReviewContainers)
                 case .containers:
                     if candidates.isEmpty {
                         Button("Continue", action: proceedToTweaks)
@@ -439,14 +458,14 @@ struct V3SetupView: View {
         .frame(minWidth: 480, idealWidth: 580, maxWidth: 580)
         .interactiveDismissDisabled(model.busy || scanning || model.downloadingSidelight)
         .task(id: step) {
-            if step == .appleAccount && model.ipaTool == nil { await model.checkTool() }
+            if !methodOnly && step == .appleAccount && model.ipaTool == nil { await model.checkTool() }
         }
         .onAppear {
-            if let initialStep { step = initialStep }
+            if !methodOnly, let initialStep { step = initialStep }
             signingEmail = model.email
-            selectedMethod = initialMethod ?? (initialStep == nil ? V3InstallMethod(rawValue: draftMethod) : nil)
+            selectedMethod = initialMethod ?? (!methodOnly && initialStep == nil ? V3InstallMethod(rawValue: draftMethod) : nil)
                 ?? model.method ?? .directInstall
-            if step == .containers {
+            if !methodOnly && step == .containers {
                 scan()
             }
         }
@@ -454,7 +473,7 @@ struct V3SetupView: View {
             if shouldCheckSidelight { await model.checkSidelightSession() }
         }
         .onChange(of: selectedMethod) { _, method in
-            draftMethod = method.rawValue
+            if !methodOnly { draftMethod = method.rawValue }
         }
         .modifier(AccountVerification(model: model))
         .alert("Download Sidelight CLI?", isPresented: $confirmingSidelightDownload) {
@@ -548,7 +567,7 @@ struct V3SetupView: View {
     }
 
     private var shouldCheckSidelight: Bool {
-        step == .method && selectedMethod == .sideloading
+        (methodOnly || step == .method) && selectedMethod == .sideloading
     }
 
     private var canReviewContainers: Bool {
@@ -573,7 +592,7 @@ struct V3SetupView: View {
                 case .sideloading:
                     sideloadingSetup
                 case .exportIPA:
-                    Label(model.unfairPlay == nil ? "Choose UnfairPlay in the previous step." : "UnfairPlay selected", systemImage: "shippingbox")
+                    Label(model.unfairPlay == nil ? (methodOnly ? "Choose UnfairPlay in Settings." : "Choose UnfairPlay in the previous step.") : "UnfairPlay selected", systemImage: "shippingbox")
                         .font(.callout)
                     Text("Selected tweaks are applied to the exported IPA.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -583,7 +602,9 @@ struct V3SetupView: View {
             .padding(16)
             .background(.background.opacity(0.65), in: RoundedRectangle(cornerRadius: 14))
 
-            Text("You can change this in Settings.").font(.callout).foregroundStyle(.secondary)
+            if !methodOnly {
+                Text("You can change this in Settings.").font(.callout).foregroundStyle(.secondary)
+            }
             if selectedMethod == .sideloading { V3ToolGitHubLink(tool: .sidelight) }
         }
     }
