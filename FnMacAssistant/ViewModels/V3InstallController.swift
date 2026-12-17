@@ -79,10 +79,8 @@ final class V3InstallController: ObservableObject {
             return "Choose ZIP bundles with a main.py entry point for binary patches."
         }
         switch method {
-        case .directInstall:
+        case .directInstall, .exportIPA:
             if source == nil && setup.unfairPlay == nil { return "Set up UnfairPlay to decrypt App Store downloads." }
-        case .exportIPA:
-            guard setup.unfairPlay != nil else { return "Choose your enrolled UnfairPlay tool in Setup." }
         case .sideloading:
             if source == nil && setup.unfairPlay == nil { return "Set up UnfairPlay to decrypt App Store downloads." }
             guard setup.sidelight != nil else { return "Install or choose Sidelight in Setup." }
@@ -317,7 +315,19 @@ final class V3InstallController: ObservableObject {
         message = nil
         setup.installationStatus = directInstall ? "Preparing Direct Install…" : "Checking Sidelight sign-in…"
         setup.installationTask = Task {
-            defer { setup.installationTask = nil; setup.installationProgress = nil }
+            var skippedTweakNotice: String?
+            defer {
+                setup.installationTask = nil
+                setup.installationProgress = nil
+                if let skippedTweakNotice {
+                    let alert = NSAlert()
+                    alert.alertStyle = .warning
+                    alert.messageText = "Fortnite installed with tweaks skipped"
+                    alert.informativeText = skippedTweakNotice
+                    alert.addButton(withTitle: "OK")
+                    alert.runModal()
+                }
+            }
             do {
                 if !directInstall {
                     await setup.checkSidelightSession()
@@ -329,9 +339,10 @@ final class V3InstallController: ObservableObject {
                 let selection = try await loadTweaksIfNeeded()
                 let python = try await prepareTweakPython(for: selection)
                 setup.installationStatus = input == nil ? "Starting Download…" : "Preparing the imported IPA…"
-                let artifacts = try await tweaks.artifacts(for: selection)
-                let dylibs = artifacts.filter { $0.pathExtension == "dylib" }
-                let scripts = artifacts.filter { $0.lastPathComponent == "main.py" }
+                var selectedArtifacts: [(tweak: V3Tweak, urls: [URL])] = []
+                for tweak in selection {
+                    selectedArtifacts.append((tweak, try await tweaks.artifacts(for: [tweak])))
+                }
                 let prepared = try await V3Sideloading.prepare(source: input, executable: executable, expectedVersion: release,
                                                                progress: showDownloadProgress)
                 var keepIPA = input == nil
@@ -354,54 +365,83 @@ final class V3InstallController: ObservableObject {
                     installIPA = decrypted
                     setup.markEnrollmentVerified(for: unfairPlay)
                 }
-                if directInstall {
-                    setup.installationStatus = "Preparing Direct Install…"
-                    setup.installationProgress = nil
-                    let patches = V3DirectInstall.BinaryPatches(scripts: scripts, python: python,
-                                                                receipt: scriptReceipt(for: selection))
-                    let substrate = try await tweaks.substrate(for: selection)
-                    try await V3DirectInstall.install(ipa: installIPA, dylibs: dylibs + localDylibs,
-                                                      patches: patches, substrate: substrate) { status, progress in
-                        self.setup.installationStatus = status
-                        self.setup.installationProgress = progress
+                let replacement = directInstall ? try V3DirectInstall.confirmReplacement() : nil
+                var skippedTweaks: [String] = []
+                while true {
+                    try Task.checkCancellation()
+                    let selection = selectedArtifacts.map { $0.tweak }
+                    let artifacts = selectedArtifacts.flatMap { $0.urls }
+                    let dylibs = artifacts.filter { $0.pathExtension == "dylib" }
+                    let scripts = artifacts.filter { $0.lastPathComponent == "main.py" }
+                    do {
+                        if directInstall {
+                            setup.installationStatus = "Preparing Direct Install…"
+                            setup.installationProgress = nil
+                            let patches = V3DirectInstall.BinaryPatches(scripts: scripts, python: python,
+                                                                        receipt: scriptReceipt(for: selection))
+                            let substrate = try await tweaks.substrate(for: selection)
+                            try await V3DirectInstall.install(ipa: installIPA, dylibs: dylibs + localDylibs,
+                                                              patches: patches, substrate: substrate,
+                                                              replacement: replacement) { status, progress in
+                                self.setup.installationStatus = status
+                                self.setup.installationProgress = progress
+                            }
+                            refreshInstalledVersion()
+                            recordInstalledTweaks(selection)
+                            setup.installationStatus = "Installed Fortnite \(prepared.metadata.version) with Direct Install."
+                            break
+                        }
+                        let patchDirectory = prepared.url.deletingLastPathComponent()
+                            .appendingPathComponent(".TweakPatches-\(UUID().uuidString)")
+                        var removePatchDirectory = false
+                        defer { if removePatchDirectory { try? FileManager.default.removeItem(at: patchDirectory) } }
+                        var patchedIPA = installIPA
+                        if !scripts.isEmpty {
+                            setup.installationProgress = nil
+                            setup.installationStatus = "Applying selected binary patches…"
+                            try FileManager.default.createDirectory(at: patchDirectory, withIntermediateDirectories: false)
+                            removePatchDirectory = true
+                            patchedIPA = try await V3IPAExport.applyScripts(scripts, python: python, to: installIPA,
+                                                                           expected: prepared.metadata, in: patchDirectory,
+                                                                           allowStoreMetadata: input != nil)
+                        }
+                        guard let sidelight else { return }
+                        guard FortniteContainerWriteGuard.confirmCanModifyContainer() else { throw CancellationError() }
+                        setup.installationStatus = "Signing and installing with Sidelight…"
+                        setup.installationProgress = 0
+                        let installed = try await V3Sideloading.install(
+                            ipa: patchedIPA, version: prepared.metadata.version, with: sidelight, dylibs: dylibs
+                        ) { status, progress in
+                            self.setup.installationStatus = status
+                            self.setup.installationProgress = progress
+                        }
+                        if input != nil {
+                            setup.rememberSideloadSource(prepared.url)
+                            keepIPA = true
+                        }
+                        setup.recordSideload(installed)
+                        refreshInstalledVersion()
+                        recordInstalledTweaks(selection)
+                        setup.installationStatus = "Installed Fortnite \(installed.version) with Sidelight."
+                        break
+                    } catch let failure as V3TweakScriptFailure {
+                        try Task.checkCancellation()
+                        guard let index = selectedArtifacts.firstIndex(where: { $0.urls.contains(failure.script) }) else {
+                            throw failure
+                        }
+                        let skipped = selectedArtifacts.remove(at: index).tweak
+                        skippedTweaks.append(skipped.name)
+                        ToolConsole.log("Python tweak", "\(skipped.name): \(failure.localizedDescription)", failed: true)
+                        setup.installationStatus = "Retrying installation without \(skipped.name)…"
                     }
-                    refreshInstalledVersion()
-                    recordInstalledTweaks(selection)
-                    setup.installationStatus = "Installed Fortnite \(prepared.metadata.version) with Direct Install."
-                    return
                 }
-                let patchDirectory = prepared.url.deletingLastPathComponent()
-                    .appendingPathComponent(".TweakPatches-\(UUID().uuidString)")
-                var removePatchDirectory = false
-                defer { if removePatchDirectory { try? FileManager.default.removeItem(at: patchDirectory) } }
-                var patchedIPA = installIPA
-                if !scripts.isEmpty {
-                    setup.installationProgress = nil
-                    setup.installationStatus = "Applying selected binary patches…"
-                    try FileManager.default.createDirectory(at: patchDirectory, withIntermediateDirectories: false)
-                    removePatchDirectory = true
-                    patchedIPA = try await V3IPAExport.applyScripts(scripts, python: python, to: installIPA,
-                                                                   expected: prepared.metadata, in: patchDirectory,
-                                                                   allowStoreMetadata: input != nil)
+                if !skippedTweaks.isEmpty {
+                    let names = skippedTweaks.joined(separator: ", ")
+                    let notice = "Couldn’t install: \(names). Try a different tweak for now. "
+                        + "Wait for an update before retrying any skipped tweaks."
+                    skippedTweakNotice = notice
+                    message = notice
                 }
-                guard let sidelight else { return }
-                guard FortniteContainerWriteGuard.confirmCanModifyContainer() else { throw CancellationError() }
-                setup.installationStatus = "Signing and installing with Sidelight…"
-                setup.installationProgress = 0
-                let installed = try await V3Sideloading.install(
-                    ipa: patchedIPA, version: prepared.metadata.version, with: sidelight, dylibs: dylibs
-                ) { status, progress in
-                    self.setup.installationStatus = status
-                    self.setup.installationProgress = progress
-                }
-                if input != nil {
-                    setup.rememberSideloadSource(prepared.url)
-                    keepIPA = true
-                }
-                setup.recordSideload(installed)
-                refreshInstalledVersion()
-                recordInstalledTweaks(selection)
-                setup.installationStatus = "Installed and patched Fortnite \(installed.version)."
             } catch is CancellationError {
                 setup.installationStatus = "Installation canceled."
             } catch {
@@ -426,7 +466,9 @@ final class V3InstallController: ObservableObject {
     }
 
     func startExport() {
-        guard canInstall, setup.installationTask == nil, let unfairPlay = setup.unfairPlay else { return }
+        guard canInstall, setup.installationTask == nil else { return }
+        let input = source?.url
+        let unfairPlay = input == nil ? setup.unfairPlay : nil
         needsUnfairPlaySetup = false
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "ipa") ?? .zip]
@@ -434,7 +476,6 @@ final class V3InstallController: ObservableObject {
         panel.nameFieldStringValue = "Fortnite-\(version).ipa"
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         let replaceExisting = FileManager.default.fileExists(atPath: destination.path)
-        let input = source?.url
         let executable = setup.ipaTool
         let release = setup.publicVersion
         message = nil
@@ -459,13 +500,15 @@ final class V3InstallController: ObservableObject {
                 let dylibs = artifacts.filter { $0.pathExtension == "dylib" }
                 let scripts = artifacts.filter { $0.lastPathComponent == "main.py" }
                 setup.installationProgress = nil
-                setup.installationStatus = "Decrypting and preparing the IPA for export…"
+                setup.installationStatus = input == nil
+                    ? "Decrypting and preparing the IPA for export…"
+                    : "Preparing the imported IPA for export…"
                 _ = try await V3IPAExport.export(source: ipa, to: destination, unfairPlay: unfairPlay,
                                                  dylibs: dylibs, substrate: substrate, scripts: scripts, python: python,
                                                  replaceExisting: replaceExisting) {
                     if input == nil { try? FileManager.default.removeItem(at: ipa) }
                 }
-                setup.markEnrollmentVerified(for: unfairPlay)
+                if let unfairPlay { setup.markEnrollmentVerified(for: unfairPlay) }
                 setup.installationStatus = "Saved \(destination.lastPathComponent). Open it with your external signing and installation tool."
                 NSWorkspace.shared.activateFileViewerSelecting([destination])
             } catch is CancellationError {

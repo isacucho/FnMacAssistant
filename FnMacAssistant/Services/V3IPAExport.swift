@@ -1,6 +1,13 @@
 import Darwin
 import Foundation
 
+nonisolated struct V3TweakScriptFailure: LocalizedError {
+    let script: URL
+    let underlying: Error
+
+    var errorDescription: String? { underlying.localizedDescription }
+}
+
 enum V3IPAExport {
     enum Failure: LocalizedError {
         case invalidTool(String)
@@ -45,7 +52,7 @@ enum V3IPAExport {
     static func export(
         source: URL,
         to destination: URL,
-        unfairPlay: URL,
+        unfairPlay: URL?,
         dylibs: [URL] = [],
         substrate: [String: Data]? = nil,
         scripts: [URL] = [],
@@ -76,41 +83,28 @@ enum V3IPAExport {
         let directory = try makeStagingDirectory(in: destination.deletingLastPathComponent())
         defer { try? files.removeItem(at: directory) }
 
-        if directTemporaryOutput, previousDestination != nil || !dylibs.isEmpty || substrate != nil || !scripts.isEmpty {
+        if directTemporaryOutput, unfairPlay == nil || previousDestination != nil || !dylibs.isEmpty || substrate != nil || !scripts.isEmpty {
             throw Failure.invalidDestination
         }
         var completed = false
-        let decryptOutput = directTemporaryOutput ? destination : directory.appendingPathComponent("Decrypted.ipa")
+        let stagedIPA = directTemporaryOutput ? destination : directory.appendingPathComponent("Prepared.ipa")
         defer {
-            if directTemporaryOutput && !completed { try? files.removeItem(at: decryptOutput) }
+            if directTemporaryOutput && !completed { try? files.removeItem(at: stagedIPA) }
         }
-        try await V3UnfairPlayReadiness.requireEnrollment(unfairPlay, in: directory)
-        let report = directory.appendingPathComponent("UnfairPlay.json")
-        let decryption: Data
-        do {
-            decryption = try await runData(unfairPlay, name: "UnfairPlay", arguments: [
-                "decrypt", "--input", source.path, "--output", decryptOutput.path,
-                "--report", report.path, "--strip-account-data"
-            ], in: directory, captureLimit: 1024 * 1024)
-        } catch Failure.toolFailed(let name, let detail) {
-            if detail?.contains("no saved enrollment models") == true {
-                throw Failure.notEnrolled(hostNote: await V3UnfairPlayReadiness.hostNote(unfairPlay, in: directory))
-            }
-            let note = await V3UnfairPlayReadiness.hostNote(unfairPlay, in: directory)
-            let combined = [detail, note].compactMap { $0 }.joined(separator: " ")
-            throw Failure.toolFailed(name, detail: combined.isEmpty ? nil : combined)
+        let allowStoreMetadata = unfairPlay == nil
+        if let unfairPlay {
+            try await decrypt(source, to: stagedIPA, using: unfairPlay, in: directory)
+            _ = try await verifyArchive(stagedIPA, expected: metadata, in: directory)
+            onDecrypted?()
+        } else {
+            try files.copyItem(at: source, to: stagedIPA)
+            _ = try await verifyArchive(stagedIPA, expected: metadata, in: directory, allowStoreMetadata: true)
         }
-        guard let result = try? JSONDecoder().decode(DecryptionResult.self, from: decryption),
-              result.accountDataStripped, result.encryptedImages > 0 else { throw Failure.invalidArchive }
-
-        _ = try await verifyArchive(decryptOutput, expected: metadata, in: directory)
-        try? files.removeItem(at: report)
-        onDecrypted?()
-        let prepared = try await applyScripts(scripts, python: python, to: decryptOutput,
-                                              expected: metadata, in: directory)
+        let prepared = try await applyScripts(scripts, python: python, to: stagedIPA,
+                                              expected: metadata, in: directory, allowStoreMetadata: allowStoreMetadata)
         if !dylibs.isEmpty {
             try await injectDylibs(dylibs, substrate: substrate, into: prepared,
-                                   expected: metadata, in: directory)
+                                   expected: metadata, in: directory, allowStoreMetadata: allowStoreMetadata)
         }
 
         try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: prepared.path)
@@ -130,6 +124,29 @@ enum V3IPAExport {
             }
         }
         return metadata
+    }
+
+    private static func decrypt(_ source: URL, to destination: URL, using unfairPlay: URL, in directory: URL) async throws {
+        try await V3UnfairPlayReadiness.requireEnrollment(unfairPlay, in: directory)
+        let report = directory.appendingPathComponent("UnfairPlay.json")
+        let decryption: Data
+        do {
+            decryption = try await runData(unfairPlay, name: "UnfairPlay", arguments: [
+                "decrypt", "--input", source.path, "--output", destination.path,
+                "--report", report.path, "--strip-account-data"
+            ], in: directory, captureLimit: 1024 * 1024)
+        } catch Failure.toolFailed(let name, let detail) {
+            if detail?.contains("no saved enrollment models") == true {
+                throw Failure.notEnrolled(hostNote: await V3UnfairPlayReadiness.hostNote(unfairPlay, in: directory))
+            }
+            let note = await V3UnfairPlayReadiness.hostNote(unfairPlay, in: directory)
+            let combined = [detail, note].compactMap { $0 }.joined(separator: " ")
+            throw Failure.toolFailed(name, detail: combined.isEmpty ? nil : combined)
+        }
+        guard let result = try? JSONDecoder().decode(DecryptionResult.self, from: decryption),
+              result.accountDataStripped, result.encryptedImages > 0 else { throw Failure.invalidArchive }
+
+        try? FileManager.default.removeItem(at: report)
     }
 
     private static let zipTool = URL(fileURLWithPath: "/usr/bin/zip")
@@ -191,11 +208,18 @@ enum V3IPAExport {
         var input = source
         for (index, script) in scripts.enumerated() {
             let output = directory.appendingPathComponent("Patched-\(index + 1).ipa")
-            _ = try await runData(python, name: "Python tweak",
-                arguments: ["-E", "-s", "-B", script.path, "patch", input.path, output.path],
-                in: directory, logOutput: true)
-            _ = try await verifyArchive(output, expected: expected, in: directory,
-                                        allowStoreMetadata: allowStoreMetadata)
+            do {
+                _ = try await runData(python, name: "Python tweak",
+                    arguments: ["-E", "-s", "-B", script.path, "patch", input.path, output.path],
+                    in: directory, logOutput: true)
+                _ = try await verifyArchive(output, expected: expected, in: directory,
+                                            allowStoreMetadata: allowStoreMetadata)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+                throw V3TweakScriptFailure(script: script, underlying: error)
+            }
             if input != source { try files.removeItem(at: input) }
             input = output
         }
@@ -265,10 +289,10 @@ enum V3IPAExport {
 
     private static func injectDylibs(
         _ sources: [URL], substrate: [String: Data]?, into archive: URL,
-        expected: V3IPAArchive.Metadata, in directory: URL
+        expected: V3IPAArchive.Metadata, in directory: URL, allowStoreMetadata: Bool
     ) async throws {
         let files = FileManager.default
-        let layout = try await verifyArchive(archive, expected: expected, in: directory)
+        let layout = try await verifyArchive(archive, expected: expected, in: directory, allowStoreMetadata: allowStoreMetadata)
         let plistData = try await runData(unzip, name: "IPA metadata",
                                          arguments: ["-p", archive.path, layout.app + "Info.plist"],
                                          in: directory, captureLimit: 1024 * 1024)
@@ -277,7 +301,7 @@ enum V3IPAExport {
         let executablePath = layout.app + executable
         let tweakFolder = layout.app + "Frameworks/FnMacOptional/"
         let reserved = String(tweakFolder.dropLast()).lowercased()
-        guard !layout.entries.contains(where: {
+        guard allowStoreMetadata || !layout.entries.contains(where: {
             let path = $0.lowercased()
             return path == reserved || path.hasPrefix(reserved + "/")
         }) else { throw Failure.invalidArchive }
@@ -287,6 +311,11 @@ enum V3IPAExport {
         let binary = staging.appendingPathComponent(executablePath)
         _ = try await run(unzip, name: "IPA executable extraction",
                           arguments: ["-p", archive.path, executablePath], in: staging, outputURL: binary)
+        let originalAdapters = if allowStoreMetadata {
+            Set(try await linkedLibraries(in: binary, directory: staging)).intersection(V3AdapterLoader.paths)
+        } else {
+            Set<String>()
+        }
 
         let libraries = try await stageDylibs(sources, in: directory)
         let links = libraries.map { V3AdapterLoader.optionalPrefix + $0.lastPathComponent }
@@ -304,7 +333,7 @@ enum V3IPAExport {
         // The IPA is still private staging output. Update only the changed entries.
         _ = try await run(zipTool, name: "IPA repackaging",
                           arguments: ["-q", "-X", archive.path, executablePath] + newEntries, in: staging)
-        let modified = try await verifyArchive(archive, expected: expected, in: directory)
+        let modified = try await verifyArchive(archive, expected: expected, in: directory, allowStoreMetadata: allowStoreMetadata)
         guard modified.app == layout.app, modified.entries == layout.entries.union(newEntries) else {
             throw Failure.invalidArchive
         }
@@ -313,7 +342,8 @@ enum V3IPAExport {
         _ = try await run(unzip, name: "IPA executable extraction",
                           arguments: ["-p", archive.path, executablePath], in: staging, outputURL: verifiedBinary)
         let dependencies = try await linkedLibraries(in: verifiedBinary, directory: staging)
-        guard links.allSatisfy(dependencies.contains), V3AdapterLoader.paths.allSatisfy({ !dependencies.contains($0) }) else {
+        guard links.allSatisfy(dependencies.contains),
+              Set(dependencies).intersection(V3AdapterLoader.paths) == originalAdapters else {
             throw Failure.invalidArchive
         }
     }

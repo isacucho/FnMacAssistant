@@ -41,10 +41,7 @@ nonisolated enum V3DirectInstall {
         .appendingPathComponent("BinaryBaselines", isDirectory: true)
 
     @MainActor
-    static func install(
-        ipa: URL, dylibs: [URL], patches: BinaryPatches = .init(), substrate: [String: Data]? = nil,
-        status: @escaping @MainActor (String, Double) -> Void
-    ) async throws {
+    static func confirmReplacement() throws -> V3InstallIdentity? {
         let replacement = try V3InstallTransaction.existing(at: destination, allowExternal: true)
         if replacement != nil {
             let alert = NSAlert()
@@ -55,6 +52,15 @@ nonisolated enum V3DirectInstall {
             guard alert.runModal() == .alertFirstButtonReturn else { throw CancellationError() }
         }
 
+        return replacement
+    }
+
+    @MainActor
+    static func install(
+        ipa: URL, dylibs: [URL], patches: BinaryPatches, substrate: [String: Data]?,
+        replacement: V3InstallIdentity?,
+        status: @escaping @MainActor (String, Double) -> Void
+    ) async throws {
         let worker = Task.detached(priority: .userInitiated) {
             try await extract(ipa, replacement: replacement, optionalDylibs: dylibs.map(V3OptionalDylibs.read), patches: patches, substrate: substrate) { message, progress in
                 await status(message, progress)
@@ -303,11 +309,18 @@ nonisolated enum V3DirectInstall {
             let original = try binaryDependencies(baseline)
             for (index, script) in patches.scripts.enumerated() {
                 let next = scratch.appendingPathComponent("PatchedBinary-\(index + 1)")
-                _ = try await V3IPAExport.runData(python, name: "Python tweak",
-                    arguments: ["-E", "-s", "-B", script.path, "patch-binary", output.path, next.path],
-                    in: scratch, logOutput: true)
-                guard try binaryDependencies(next) == original else {
-                    throw DirectInstallError(message: "The binary patch changed Fortnite’s linked libraries.")
+                do {
+                    _ = try await V3IPAExport.runData(python, name: "Python tweak",
+                        arguments: ["-E", "-s", "-B", script.path, "patch-binary", output.path, next.path],
+                        in: scratch, logOutput: true)
+                    guard try binaryDependencies(next) == original else {
+                        throw DirectInstallError(message: "The binary patch changed Fortnite’s linked libraries.")
+                    }
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    try Task.checkCancellation()
+                    throw V3TweakScriptFailure(script: script, underlying: error)
                 }
                 if output != baseline { try fm.removeItem(at: output) }
                 output = next
