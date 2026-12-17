@@ -52,6 +52,18 @@ The **Tweaks** tab lists tweaks from the FnMacAssistant catalogue. The recommend
         ),
         FAQItem(
             category: .start,
+            question: "Setup or install fails with “FairPlay model registry has no model for selector”.",
+            answer: """
+This means UnfairPlay cannot decrypt the Fortnite IPA on this macOS build yet. The message usually says “portable-validation-required” for your macOS version.
+
+1. Restart the Mac and open **FnMacAssistant** again.
+2. Open **Setup…** and finish the UnfairPlay step.
+3. Click **Install** again.
+4. If the error comes back, update macOS to the latest version (macOS 27.4 or later has been validated) and repeat steps 2 and 3.
+"""
+        ),
+        FAQItem(
+            category: .start,
             question: "How do I update Fortnite?",
             answer: """
 **Home** shows the installed version next to the latest App Store version. When a newer one is available, choose **Latest from the App Store** (or a newer IPA file) and click **Install** again. Your game data is kept.
