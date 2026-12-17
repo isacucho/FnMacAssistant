@@ -61,6 +61,13 @@ FnMacAssistant will open Fortnite, wait a few seconds, then apply the patch.
             .foregroundColor(.secondary)
             .fixedSize(horizontal: false, vertical: true)
 
+            if V3DirectInstall.isStandalone(at: V3DirectInstall.destination) {
+                Label("Fortnite.app was installed using Direct Install. It already includes the compatibility changes and does not use the sideload patch. Reinstall it from Home instead.", systemImage: "info.circle.fill")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             glassSection {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
@@ -80,11 +87,11 @@ FnMacAssistant will open Fortnite, wait a few seconds, then apply the patch.
                                 Text(patchManager.patchCompleted ? "Patch Applied" : "Apply Patch")
                                     .font(.system(size: 15, weight: .semibold))
                             }
-                            .padding(.vertical, 10)
-                            .padding(.horizontal, 14)
+                            .padding(.vertical, 2)
+                            .padding(.horizontal, 6)
                         }
-                        .prominentActionButton()
-                        .disabled(patchManager.isPatching)
+                        .prominentActionButton(large: true)
+                        .disabled(patchManager.isPatching || V3DirectInstall.isStandalone(at: V3DirectInstall.destination))
                         Spacer()
 
                         HStack(spacing: 8) {
@@ -154,19 +161,20 @@ In-game downloads may not work as expected. You might need to use the app’s up
                                 .frame(height: 1)
                                 .id("consoleBottom")
                         }
-                        .onChange(of: patchManager.logMessages.count) {
-                            withAnimation {
-                                proxy.scrollTo("consoleBottom", anchor: .bottom)
-                            }
-                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color(NSColor.textBackgroundColor).opacity(0.5))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .overlay(
                             RoundedRectangle(cornerRadius: 8)
                                 .stroke(Color.secondary.opacity(0.25))
                         )
-                        .frame(maxHeight: .infinity)
+                        .onChange(of: patchManager.logMessages.count) {
+                            withAnimation {
+                                proxy.scrollTo("consoleBottom", anchor: .bottom)
+                            }
+                        }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
 
@@ -174,6 +182,8 @@ In-game downloads may not work as expected. You might need to use the app’s up
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear {
+        }
     }
 }
 

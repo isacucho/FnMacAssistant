@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @ObservedObject private var fortDL = FortDLManager.shared
+    @State private var confirmFortDLRemoval = false
     @StateObject private var containerLocator = FortniteContainerLocator.shared
     @State private var showResetConfirm = false
     @State private var showContainerAccessAlert = false
@@ -19,10 +21,10 @@ struct SettingsView: View {
     @State private var didAttemptInitialContainerDetection = false
     @AppStorage("showAdvancedTools") private var showAdvancedTools = false
     @AppStorage("notificationsEnabled") private var notificationsEnabled = true
-    @AppStorage("fortdlUseDownloadOnly") private var fortdlUseDownloadOnly = true
-    @AppStorage("fortdlGameDataDownloadPath") private var fortdlGameDataDownloadPath = ""
+    @AppStorage("fortdlUseDownloadOnly") private var fortDLUseDownloadOnly = true
+    @AppStorage("fortdlGameDataDownloadPath") private var fortDLDownloadPath = ""
     @AppStorage("appTempFolderPath") private var appTempFolderPath = ""
-    @AppStorage("startupSidebarSection") private var startupSidebarSectionRaw = SidebarSection.home.rawValue
+    @AppStorage(SidebarSection.storageKey) private var startupSidebarSectionRaw = SidebarSection.home.rawValue
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
 
     var body: some View {
@@ -31,9 +33,10 @@ struct SettingsView: View {
 
                 headerSection
 
-                Text("Manage downloads, container location, and notifications.")
+                Text("Manage Fortnite setup, tools, storage locations, notifications, and updates.")
                     .font(.system(size: 14))
                     .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 VStack(alignment: .leading, spacing: 16) {
                     glassSection { V3PreferencesView(category: .setup) }
@@ -42,54 +45,9 @@ struct SettingsView: View {
                     glassSection { V3PreferencesView(category: .sidelight) }
                     glassSection { V3PreferencesView(category: .tweaks) }
 
-                        glassSection {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("fort-dl Settings")
-                                    .font(.headline)
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("Game Data Download Path")
-                                        .font(.subheadline)
-
-                                    Text("Current selected path: \(fortdlCurrentPathLabel)")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(.secondary)
-                                        .textSelection(.enabled)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-
-                                HStack(spacing: 12) {
-                                    Button("Change Path…") {
-                                        let panel = NSOpenPanel()
-                                        panel.title = "Select fort-dl Game Data Download Path"
-                                        panel.message = "Choose where fort-dl should save game data downloads."
-                                        panel.canChooseDirectories = true
-                                        panel.canChooseFiles = false
-                                        panel.allowsMultipleSelection = false
-                                        panel.prompt = "Select"
-
-                                        if panel.runModal() == .OK, let url = panel.url {
-                                            fortdlGameDataDownloadPath = url.path
-                                        }
-                                    }
-
-                                    Button("Use Default ($CONTAINER)") {
-                                        fortdlGameDataDownloadPath = ""
-                                    }
-                                }
-
-                                Divider()
-
-                                Toggle("Install assets to ChunkDownload only", isOn: $fortdlUseDownloadOnly)
-
-                                if !fortdlUseDownloadOnly {
-                                    Text("Warning: Having this disabled can cause the data to temporarily use about double the storage space while downloading and installing.")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(.orange)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                        }
+                    if fortDL.helperInstalled {
+                        fortDLSettingsCard
+                    }
 
                         glassSection {
                             VStack(alignment: .leading, spacing: 12) {
@@ -151,49 +109,49 @@ struct SettingsView: View {
 
                             Divider()
 
-                            HStack(spacing: 12) {
+                            AdaptiveRow(spacing: 12) {
+                                HStack(spacing: 12) {
 
-                                Button("Find Automatically") {
-                                    let outcome = containerLocator.detectContainerOutcome()
+                                    Button("Find Automatically") {
+                                        let outcome = containerLocator.detectContainerOutcome()
 
-                                    if outcome.accessDenied {
-                                        showContainerAccessAlert = true
-                                    } else if let result = containerLocator.locateContainerWithDetails() {
-                                        containerLocator.cachedPath = result.selected.path
-                                        autoSelectedContainer = result.selected
-                                        extraContainers = result.additional
-                                        selectedExtraContainerPaths = Set(result.additional.map(\.path))
-                                        showExtraContainersSheet = !result.additional.isEmpty
-                                    } else {
-                                        NotificationCenter.default.post(
-                                            name: FortniteContainerLocator.requestAutoDetectionNotification,
-                                            object: nil
-                                        )
-                                    }
-                                }
-                                Button("Select Manually…") {
-                                    let panel = NSOpenPanel()
-                                    panel.title = "Select Fortnite Container Folder"
-                                    panel.canChooseDirectories = true
-                                    panel.canChooseFiles = false
-                                    panel.allowsMultipleSelection = false
-                                    panel.directoryURL = FileManager.default
-                                        .homeDirectoryForCurrentUser
-                                        .appendingPathComponent("Library/Containers")
-
-                                    panel.begin { response in
-                                        if response == .OK, let url = panel.url {
-                                            containerLocator.manuallySetContainer(path: url.path)
+                                        if outcome.accessDenied {
+                                            showContainerAccessAlert = true
+                                        } else if let result = containerLocator.locateContainerWithDetails() {
+                                            containerLocator.cachedPath = result.selected.path
+                                            autoSelectedContainer = result.selected
+                                            extraContainers = result.additional
+                                            selectedExtraContainerPaths = Set(result.additional.map(\.path).filter(FortniteContainerLocator.canDeleteDetectedContainer))
+                                            showExtraContainersSheet = !result.additional.isEmpty
+                                        } else {
+                                            NotificationCenter.default.post(
+                                                name: FortniteContainerLocator.requestAutoDetectionNotification,
+                                                object: nil
+                                            )
                                         }
                                     }
-                                }
+                                    Button("Select Manually…") {
+                                        let panel = NSOpenPanel()
+                                        panel.title = "Select Fortnite Container Folder"
+                                        panel.canChooseDirectories = true
+                                        panel.canChooseFiles = false
+                                        panel.allowsMultipleSelection = false
+                                        panel.directoryURL = FortniteContainerLocator.containersFolder
 
-                                Button(role: .destructive) {
-                                    containerLocator.resetContainer()
-                                } label: {
-                                    Text("Reset")
+                                        panel.begin { response in
+                                            if response == .OK, let url = panel.url {
+                                                containerLocator.manuallySetContainer(path: url.path)
+                                            }
+                                        }
+                                    }
+
+                                    Button(role: .destructive) {
+                                        containerLocator.resetContainer()
+                                    } label: {
+                                        Text("Reset")
+                                    }
                                 }
-                                Spacer()
+                            } trailing: {
                                 Button("Show in Finder") {
                                     if let path = containerLocator.cachedPath {
                                         let url = URL(fileURLWithPath: path, isDirectory: true)
@@ -212,7 +170,7 @@ struct SettingsView: View {
                             .font(.headline)
 
                             Text("""
-FnMacAssistant uses notifications to let you know when game assets finish installing.
+FnMacAssistant notifies you when an install, sideload, or download finishes or fails, and when a new Fortnite version is listed in the App Store.
 You can disable them at any time.
 """)
                             .font(.system(size: 13))
@@ -234,21 +192,20 @@ You can disable them at any time.
                             .font(.headline)
 
                             Toggle("Show advanced tools", isOn: $showAdvancedTools)
-
                             HStack(spacing: 10) {
                                 Text("Open on startup")
                                     .font(.system(size: 13))
                                     .foregroundColor(.secondary)
 
                                 Picker("Open on startup", selection: startupSidebarSectionBinding) {
-                                    ForEach(SidebarSection.allCases.filter { showAdvancedTools || !$0.isAdvanced }) { section in
+                                    ForEach(SidebarSection.tabs) { section in
                                         Text(section.title).tag(section.rawValue)
                                     }
                                 }
                                 .pickerStyle(.menu)
                                 .controlSize(.small)
                                 .labelsHidden()
-                                .frame(width: 180)
+                                .frame(minWidth: 120, idealWidth: 180, maxWidth: 180)
                             }
                     }
                 }
@@ -271,15 +228,13 @@ You can disable them at any time.
                                     .foregroundColor(.orange)
                             }
 
-                            HStack(alignment: .top, spacing: 16) {
+                            AdaptiveRow(spacing: 16) {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Toggle("Automatically check for updates", isOn: autoCheckBinding)
                                     Toggle("Automatically download updates", isOn: autoDownloadBinding)
                                         .disabled(!sparkleUpdater.automaticallyChecksForUpdates)
                                 }
-
-                                Spacer()
-
+                            } trailing: {
                                 HStack(spacing: 8) {
                                     Text("Update Channel")
                                         .font(.system(size: 12))
@@ -292,7 +247,7 @@ You can disable them at any time.
                                     .pickerStyle(.menu)
                                     .controlSize(.small)
                                     .labelsHidden()
-                                    .frame(width: 110)
+                                    .frame(minWidth: 90, idealWidth: 110, maxWidth: 110)
                                 }
                             }
 
@@ -325,7 +280,9 @@ You can disable them at any time.
                     Spacer()
                 }
             }
+            .frame(maxWidth: 900, alignment: .leading)
             .padding(24)
+            .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
         .onAppear {
@@ -354,14 +311,14 @@ You can disable them at any time.
                 Text("Multiple Fortnite Containers Found")
                     .font(.title3.weight(.semibold))
 
-                Text("FnMacAssistant automatically selected the container with the largest size. Do you want to delete the other detected containers?")
+                Text("FnMacAssistant selected a container automatically. Do you want to delete the other detected containers?")
                     .font(.system(size: 13))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let selected = autoSelectedContainer {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Selected container (kept):")
+                        Text("\(FortniteContainerLocator.containerRoleLabel(for: selected.path)) (kept):")
                             .font(.subheadline.weight(.semibold))
                             .foregroundColor(.secondary)
                         Text(selected.path)
@@ -399,9 +356,14 @@ You can disable them at any time.
                                         }
                                     }
                                 )) {
-                                    Text(candidate.path)
-                                        .font(.system(size: 12, design: .monospaced))
-                                        .textSelection(.enabled)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(FortniteContainerLocator.containerRoleLabel(for: candidate.path))
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundColor(.secondary)
+                                        Text(candidate.path)
+                                            .font(.system(size: 12, design: .monospaced))
+                                            .textSelection(.enabled)
+                                    }
                                 }
 
                                 HStack(spacing: 14) {
@@ -433,7 +395,7 @@ You can disable them at any time.
                 }
             }
             .padding(20)
-            .frame(width: 640)
+            .frame(minWidth: 480, idealWidth: 640, maxWidth: 640)
         }
         .alert("Delete Failed", isPresented: Binding(
             get: { deleteExtrasErrorMessage != nil },
@@ -446,6 +408,74 @@ You can disable them at any time.
             Button("OK", role: .cancel) {}
         } message: {
             Text(deleteExtrasErrorMessage ?? "Could not delete selected containers.")
+        }
+    }
+
+    private var fortDLSettingsCard: some View {
+        glassSection {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label(fortDL.helperVersion.map { "fort-dl \($0)" } ?? "fort-dl", systemImage: "checkmark.circle")
+                        .font(.headline)
+                    Spacer()
+                    if fortDL.isDownloadingHelper {
+                        ProgressView().controlSize(.small)
+                    }
+                    Button("Update") { Task { await fortDL.downloadHelper() } }
+                        .help("Check for and install the latest fort-dl release")
+                        .disabled(!fortDL.canManageHelper)
+                    Button("Delete…", role: .destructive) { confirmFortDLRemoval = true }
+                        .disabled(!fortDL.canManageHelper)
+                }
+                .confirmationDialog("Delete fort-dl?", isPresented: $confirmFortDLRemoval) {
+                    Button("Move to Trash", role: .destructive) { fortDL.removeHelper() }
+                } message: {
+                    Text("You can download it again from Game Assets.")
+                }
+
+                if let status = fortDL.helperError ?? fortDL.helperStatus {
+                    Text(status).foregroundStyle(.secondary)
+                }
+
+                Divider()
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Game Data Download Path").font(.subheadline)
+                    Text(fortDLDownloadPath.isEmpty
+                         ? "$CONTAINER/Data/Documents/FortniteGame/PersistentDownloadDir"
+                         : fortDLDownloadPath)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                HStack(spacing: 12) {
+                    Button("Change Path…", action: chooseFortDLDownloadPath)
+                    Button("Use Default ($CONTAINER)") { fortDLDownloadPath = "" }
+                        .disabled(fortDLDownloadPath.isEmpty)
+                }
+
+                Toggle("Install assets to ChunkDownload only", isOn: $fortDLUseDownloadOnly)
+                if !fortDLUseDownloadOnly {
+                    Text("Downloading and installing can temporarily use about twice as much storage.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private func chooseFortDLDownloadPath() {
+        let panel = NSOpenPanel()
+        panel.title = "Select fort-dl Game Data Download Path"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Select"
+        if panel.runModal() == .OK, let url = panel.url {
+            fortDLDownloadPath = url.path
         }
     }
 
@@ -468,18 +498,11 @@ You can disable them at any time.
     private func resetAllSettings() {
         containerLocator.resetContainer()
 
-        let fortDL = FortDLManager.shared
-        fortDL.useManualManifest = false
-        fortDL.manualManifestID = ""
-        fortDL.setManualManifestEnabled(false)
-
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: "FortniteContainerPath")
-        defaults.removeObject(forKey: "fortdlManualManifestID")
         defaults.removeObject(forKey: "fortdlUseDownloadOnly")
         defaults.removeObject(forKey: "fortdlGameDataDownloadPath")
         defaults.removeObject(forKey: "appTempFolderPath")
-        defaults.removeObject(forKey: "updateAssistantTempFolderPath")
         defaults.removeObject(forKey: "notificationsEnabled")
         defaults.removeObject(forKey: "startupSidebarSection")
         defaults.removeObject(forKey: "brCosmeticsWarningDisabled")
@@ -487,13 +510,6 @@ You can disable them at any time.
         defaults.removeObject(forKey: "brCosmeticsWarnedRocketRacing")
         defaults.removeObject(forKey: "brCosmeticsWarnedCreative")
         defaults.removeObject(forKey: "brCosmeticsWarnedFestival")
-    }
-
-    private var fortdlCurrentPathLabel: String {
-        if fortdlGameDataDownloadPath.isEmpty {
-            return "$CONTAINER/Data/Documents/FortniteGame/PersistentDownloadDir"
-        }
-        return fortdlGameDataDownloadPath
     }
 
     private var appTempPathLabel: String {
@@ -588,14 +604,8 @@ You can disable them at any time.
 
     private var startupSidebarSectionBinding: Binding<String> {
         Binding(
-            get: { startupSidebarSectionRaw },
-            set: { newValue in
-                if SidebarSection(rawValue: newValue) != nil {
-                    startupSidebarSectionRaw = newValue
-                } else {
-                    startupSidebarSectionRaw = SidebarSection.home.rawValue
-                }
-            }
+            get: { SidebarSection.startupSection(from: startupSidebarSectionRaw).rawValue },
+            set: { startupSidebarSectionRaw = SidebarSection.startupSection(from: $0).rawValue }
         )
     }
 

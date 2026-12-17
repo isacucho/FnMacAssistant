@@ -32,11 +32,79 @@ enum V3InstallMethod: String, CaseIterable, Identifiable {
 final class V3SetupModel: ObservableObject {
     static let shared = V3SetupModel()
 
+    var needsEnrollment: Bool {
+        guard let method else { return false }
+        if method == .exportIPA { return true }
+        return !email.isEmpty
+    }
+
+    var hasVerifiedEnrollment: Bool {
+        unfairPlay != nil && verifiedEnrollment
+    }
+
+    var needsSidelightSession: Bool {
+        method == .sideloading && !sidelightSignedIn
+    }
+
     var completed: Bool {
         guard let method else { return false }
-        // An imported IPA does not require IPATool sign-in or export enrollment.
-        if method == .sideloading || method == .directInstall { return true }
-        return !email.isEmpty && unfairPlay != nil && verifiedEnrollment
+        if method == .exportIPA && email.isEmpty { return false }
+        if needsEnrollment && !hasVerifiedEnrollment { return false }
+        return !needsSidelightSession
+    }
+
+    var setupStatusSummary: String {
+        guard method != nil else { return "Setup incomplete: choose an installation method" }
+        if method == .exportIPA && email.isEmpty { return "Setup incomplete: Apple Account needed" }
+        if needsEnrollment && !hasVerifiedEnrollment { return "Setup incomplete: UnfairPlay enrollment needed" }
+        if needsSidelightSession { return "Setup incomplete: Sidelight sign-in needed" }
+        return "Setup complete"
+    }
+
+    func refreshSetupStatus() async {
+        await validateStoredUnfairPlay()
+        await refreshEnrollment()
+        if method == .sideloading { await checkSidelightSession() }
+        acknowledgeSetupIfComplete()
+    }
+
+    private static let acknowledgedSetupKey = "v3SetupAcknowledgedComplete"
+
+    var setupFingerprint: String? {
+        guard let method else { return nil }
+        return [method.rawValue, email.lowercased(), unfairPlay?.standardizedFileURL.path ?? "",
+                method == .sideloading ? sidelight?.standardizedFileURL.path ?? "" : ""].joined(separator: "|")
+    }
+
+    var setupAcknowledged: Bool {
+        guard let fingerprint = setupFingerprint else { return false }
+        return UserDefaults.standard.string(forKey: Self.acknowledgedSetupKey) == fingerprint
+    }
+
+    var durableRequirementsMet: Bool {
+        guard let method else { return false }
+        if method == .exportIPA && email.isEmpty { return false }
+        if needsEnrollment && (unfairPlay == nil || enrollmentPresence == .missing) { return false }
+        if method == .sideloading && sidelight == nil { return false }
+        return true
+    }
+
+    var needsSetupAtLaunch: Bool {
+        if completed { return false }
+        return !(setupAcknowledged && durableRequirementsMet)
+    }
+
+    func acknowledgeSetupIfComplete() {
+        guard completed, let fingerprint = setupFingerprint else { return }
+        UserDefaults.standard.set(fingerprint, forKey: Self.acknowledgedSetupKey)
+    }
+
+    func waitUntilIdle() async {
+        var attempts = 0
+        while busy && attempts < 300 {
+            attempts += 1
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
     @Published private(set) var verifiedEnrollment = UserDefaults.standard.url(forKey: "v3VerifiedUnfairPlayURL") != nil
     @Published var installationTask: Task<Void, Never>?
@@ -60,6 +128,7 @@ final class V3SetupModel: ObservableObject {
     @Published private(set) var outdatedIPATool: URL?
     @Published private(set) var ipaAccountError: String?
     @Published private(set) var toolStatus = "Check for IPATool to continue."
+    @Published private(set) var ipaToolChecked = false
     @Published private(set) var busy = false
     @Published var verificationRequested = false
     @Published private(set) var verificationTool = "IPATool"
@@ -72,6 +141,7 @@ final class V3SetupModel: ObservableObject {
     @Published private(set) var enrollmentProgress: String?
     private var temporaryWeather: V3UnfairPlaySetup.InstalledApp?
     @Published private(set) var unfairPlay = UserDefaults.standard.url(forKey: "v3UnfairPlayURL")
+    private var validatedUnfairPlayPath: String?
     static let fortniteStoreID: Int64 = 6483539426
     private var verification: CheckedContinuation<String, Error>?
 
@@ -195,7 +265,17 @@ final class V3SetupModel: ObservableObject {
         await refreshIPATool(selection: selection)
     }
 
+    var ipaToolSignedIn: Bool { ipaTool != nil && !email.isEmpty }
+
+    func ensureIPAToolChecked() async {
+        guard ipaTool == nil else { return }
+        await waitUntilIdle()
+        guard ipaTool == nil, !busy else { return }
+        await checkTool()
+    }
+
     private func refreshIPATool(selection: URL?) async {
+        defer { ipaToolChecked = true }
         ipaAccountError = nil
         outdatedIPATool = nil
         let stored = UserDefaults.standard.url(forKey: "v3IPAToolURL")
@@ -469,13 +549,59 @@ final class V3SetupModel: ObservableObject {
         UserDefaults.standard.set(url, forKey: "v3UnfairPlayURL")
     }
 
+    @discardableResult
+    func selectUnfairPlay(_ url: URL) async -> Bool {
+        guard !busy, installationTask == nil else { return false }
+        busy = true
+        enrollmentStatus = nil
+        enrollmentProgress = "Checking UnfairPlay…"
+        defer {
+            busy = false
+            enrollmentProgress = nil
+        }
+        do {
+            try await V3UnfairPlaySetup.validateExecutable(at: url)
+        } catch {
+            enrollmentStatus = error.localizedDescription
+            return false
+        }
+        setUnfairPlay(url)
+        validatedUnfairPlayPath = url.standardizedFileURL.path
+        return true
+    }
+
+    func validateStoredUnfairPlay() async {
+        guard let current = unfairPlay, !busy, installationTask == nil,
+              validatedUnfairPlayPath != current.standardizedFileURL.path else { return }
+        if (try? await V3UnfairPlaySetup.validateExecutable(at: current)) != nil {
+            if unfairPlay == current { validatedUnfairPlayPath = current.standardizedFileURL.path }
+            return
+        }
+        guard unfairPlay == current, !busy, installationTask == nil else { return }
+        let managed = V3UnfairPlaySetup.managedExecutable
+        if current.standardizedFileURL.path != managed.standardizedFileURL.path,
+           FileManager.default.isExecutableFile(atPath: managed.path),
+           (try? await V3UnfairPlaySetup.validateExecutable(at: managed)) != nil,
+           unfairPlay == current, !busy, installationTask == nil {
+            setUnfairPlay(managed)
+            validatedUnfairPlayPath = managed.standardizedFileURL.path
+            enrollmentStatus = "The selected file isn’t UnfairPlay, so FnMacAssistant switched to the downloaded UnfairPlay."
+            return
+        }
+        guard unfairPlay == current else { return }
+        unfairPlay = nil
+        validatedUnfairPlayPath = nil
+        clearEnrollmentVerification()
+        UserDefaults.standard.removeObject(forKey: "v3UnfairPlayURL")
+        enrollmentStatus = V3UnfairPlaySetup.Failure.notUnfairPlay.localizedDescription
+    }
+
     enum EnrollmentPresence: Sendable {
         case checking, found, missing, unavailable
     }
 
     nonisolated private static var enrollmentDirectory: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appending(path: "Library/Application Support/unfairplay/models", directoryHint: .isDirectory)
+        V3UnfairPlayReadiness.modelDirectory
     }
 
     nonisolated private static func enrollmentFiles(in directory: URL) throws -> [URL] {
@@ -651,6 +777,7 @@ final class V3SetupModel: ObservableObject {
             }
         }
         unfairPlay = nil
+        validatedUnfairPlayPath = nil
         enrollmentStatus = nil
         clearEnrollmentVerification()
         UserDefaults.standard.removeObject(forKey: "v3UnfairPlayURL")

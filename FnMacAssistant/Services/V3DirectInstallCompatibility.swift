@@ -2,21 +2,21 @@ import Foundation
 import Darwin
 import CryptoKit
 
-// Compatibility helpers adapted from FnMacInstaller.
+// V3Compatibility helpers adapted from FnMacInstaller.
 
-nonisolated struct AdapterLoaderError: LocalizedError {
+nonisolated struct V3AdapterLoaderError: LocalizedError {
     let errorDescription: String?
     init(_ message: String) { errorDescription = message }
 }
 
 // Normal executable dependencies keep the executable at dyld image index zero.
 // No game instructions or third-party library implementation is changed here.
-nonisolated enum AdapterLoader {
+nonisolated enum V3AdapterLoader {
     static let names = ["FnMacMemoryCompat.dylib", "FnMacFrameCompat.dylib", "FnMacAudioCompat.dylib"]
     static let optionalPrefix = "@executable_path/Frameworks/FnMacOptional/"
     static let paths = names.map { "@executable_path/Frameworks/" + $0 }
     static func word(_ d: Data, _ at: Int) throws -> UInt32 {
-        guard at >= 0, at <= d.count - 4 else { throw AdapterLoaderError("Truncated executable header.") }
+        guard at >= 0, at <= d.count - 4 else { throw V3AdapterLoaderError("Truncated executable header.") }
         return (0..<4).reduce(UInt32(0)) { $0 | UInt32(d[at+$1]) << ($1*8) }
     }
     static func put(_ n: UInt32, _ d: inout Data, _ at: Int) {
@@ -24,25 +24,25 @@ nonisolated enum AdapterLoader {
     }
     static func commands(_ d: Data) throws -> [Data] {
         guard try word(d,0) == 0xfeedfacf, try word(d,4) == 0x100000c,
-              try word(d,8) & 0xffffff == 0 else { throw AdapterLoaderError("Expected a thin ARM64 executable.") }
+              try word(d,8) & 0xffffff == 0 else { throw V3AdapterLoaderError("Expected a thin ARM64 executable.") }
         let count = Int(try word(d,16)), size = Int(try word(d,20))
         guard count > 0, count <= 8192, size <= 1024*1024, size <= d.count-32 else {
-            throw AdapterLoaderError("Invalid executable command table.")
+            throw V3AdapterLoaderError("Invalid executable command table.")
         }
         var at = 32, result = [Data]()
         for _ in 0..<count {
             let n = Int(try word(d,at+4))
-            guard n >= 8, n % 8 == 0, at <= 32+size-n else { throw AdapterLoaderError("Invalid executable command.") }
+            guard n >= 8, n % 8 == 0, at <= 32+size-n else { throw V3AdapterLoaderError("Invalid executable command.") }
             result.append(Data(d[at..<at+n])); at += n
         }
-        guard at == 32+size else { throw AdapterLoaderError("Inconsistent executable commands.") }
+        guard at == 32+size else { throw V3AdapterLoaderError("Inconsistent executable commands.") }
         return result
     }
     static func dependencies(_ commands: [Data]) throws -> [String] {
         try commands.compactMap { c in
             guard [0xc,0x20,0x80000018,0x8000001f,0x80000023].contains(try word(c,0)) else { return nil }
             let at = Int(try word(c,8))
-            guard at >= 24, at < c.count, let end = c[at...].firstIndex(of:0) else { throw AdapterLoaderError("Invalid dependency name.") }
+            guard at >= 24, at < c.count, let end = c[at...].firstIndex(of:0) else { throw V3AdapterLoaderError("Invalid dependency name.") }
             return String(decoding:c[at..<end],as:UTF8.self)
         }
     }
@@ -53,7 +53,7 @@ nonisolated enum AdapterLoader {
         let managed = dependencies.filter { $0.hasPrefix(optionalPrefix) }
         guard managed.count == names.count, Set(managed) == names,
               Array(dependencies.suffix(managed.count)) == managed else {
-            throw AdapterLoaderError("The installed tweak dependencies could not be safely separated from the game’s original dependencies.")
+            throw V3AdapterLoaderError("The installed tweak dependencies could not be safely separated from the game’s original dependencies.")
         }
         guard !managed.isEmpty else { return }
         table = try table.filter { command in
@@ -74,26 +74,26 @@ nonisolated enum AdapterLoader {
               additionalPaths.allSatisfy({ $0.hasPrefix("@executable_path/Frameworks/") && $0.lowercased().hasSuffix(".dylib") &&
                   !$0.contains("..") && !$0.contains(":") && !$0.contains("\\") &&
                   !$0.unicodeScalars.contains(where:CharacterSet.controlCharacters.contains) }) else {
-            throw AdapterLoaderError("Invalid optional dylib dependencies.")
+            throw V3AdapterLoaderError("Invalid optional dylib dependencies.")
         }
         var data = try Data(contentsOf:executable)
         var table = try commands(data)
         let names = try dependencies(table)
         let required = (includeAdapters ? paths : []) + additionalPaths
-        guard required.allSatisfy({name in names.filter{$0==name}.count<=1}) else {throw AdapterLoaderError("Duplicate dylib dependencies.")}
+        guard required.allSatisfy({name in names.filter{$0==name}.count<=1}) else {throw V3AdapterLoaderError("Duplicate dylib dependencies.")}
         guard !includeAdapters || paths.allSatisfy({names.contains($0)}) || !paths.contains(where:{names.contains($0)}) else {
-            throw AdapterLoaderError("Incomplete adapter dependency set.")
+            throw V3AdapterLoaderError("Incomplete adapter dependency set.")
         }
         let missing=required.filter{!names.contains($0)}
         if missing.isEmpty {return}
         var boundary = data.count
         for c in table {
             if try word(c,0) == 0x21 || word(c,0) == 0x2c {
-                guard try word(c,16) == 0 else { throw AdapterLoaderError("Encrypted executable.") }
+                guard try word(c,16) == 0 else { throw V3AdapterLoaderError("Encrypted executable.") }
             }
             if try word(c,0) == 0x19 {
                 let sections = Int(try word(c,64))
-                guard sections <= 4096, c.count >= 72, sections <= (c.count-72)/80 else { throw AdapterLoaderError("Invalid executable sections.") }
+                guard sections <= 4096, c.count >= 72, sections <= (c.count-72)/80 else { throw V3AdapterLoaderError("Invalid executable sections.") }
                 for i in 0..<sections {
                     let offset = Int(try word(c,72+i*80+48))
                     if offset > 0 { boundary = min(boundary,offset) }
@@ -112,7 +112,7 @@ nonisolated enum AdapterLoader {
         let oldEnd = 32+Int(try word(data,20)), newEnd = 32+joined.count
         guard boundary < data.count, newEnd <= boundary, newEnd <= data.count,
               data[oldEnd..<newEnd].allSatisfy({$0 == 0}) else {
-            throw AdapterLoaderError("Not enough verified header padding for adapter dependencies.")
+            throw V3AdapterLoaderError("Not enough verified header padding for adapter dependencies.")
         }
         data.replaceSubrange(32..<newEnd,with:joined)
         put(UInt32(table.count),&data,16);put(UInt32(joined.count),&data,20)
@@ -183,12 +183,12 @@ nonisolated struct ExecutableUndo: Codable {
         try handle.truncate(atOffset: UInt64(originalSize))
     }
 
-    private func invalidUndo() -> AdapterLoaderError {
-        AdapterLoaderError("The binary undo file has invalid offsets or length.")
+    private func invalidUndo() -> V3AdapterLoaderError {
+        V3AdapterLoaderError("The binary undo file has invalid offsets or length.")
     }
 }
 
-nonisolated struct BuildValidationReceipt {
+nonisolated struct V3BuildValidationReceipt {
     let version: String
     let sha256: String
     let tested: Bool
@@ -198,19 +198,19 @@ nonisolated struct BuildValidationReceipt {
     }
 }
 
-nonisolated struct ExperimentalIPAError: LocalizedError {
+nonisolated struct V3ExperimentalIPAError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
 }
 
 // This opt-in bypasses only the locally tested version/hash list. It never
 // decrypts a binary, guesses patch positions, or changes OS security settings.
-nonisolated enum ExperimentalIPA {
+nonisolated enum V3ExperimentalIPA {
     static func validVersion(_ version: String) -> Bool {
         version.count <= 32 && version.range(of: "\\A[0-9]+(?:\\.[0-9]+){1,3}\\z", options: .regularExpression) != nil
     }
     static func check(_ binary: Data, memoryOffset: Int, constantLength: Int) throws {
-        func reject(_ message: String) -> ExperimentalIPAError { .init(message: message + " No patch was applied.") }
+        func reject(_ message: String) -> V3ExperimentalIPAError { .init(message: message + " No patch was applied.") }
         func u32(_ at: Int) throws -> UInt32 {
             guard at >= 0, at <= binary.count - 4 else { throw reject("Truncated executable.") }
             return (0..<4).reduce(0) { $0 | UInt32(binary[at+$1]) << ($1*8) }
@@ -272,18 +272,18 @@ nonisolated enum ExperimentalIPA {
 }
 
 
-nonisolated struct OptionalDylib {
+nonisolated struct V3OptionalDylib {
     let name:String
     let source:String
     let data:Data
     var sha256:String {DirectInstallResources.hash(data)}
 }
 
-nonisolated enum OptionalDylibs {
+nonisolated enum V3OptionalDylibs {
     static let maximumCount=8
     static let maximumFileSize=64*1024*1024
     static let maximumTotalSize=128*1024*1024
-    static func fail(_ message:String)->UpdateFailure {UpdateFailure(message:message)}
+    static func fail(_ message:String)->V3UpdateFailure {V3UpdateFailure(message:message)}
     static func validName(_ name:String)->Bool {
         !name.hasPrefix(".") && !name.contains("..") && name.utf8.count<=180 && name.lowercased().hasSuffix(".dylib") &&
         !name.contains("/") && !name.contains("\\") && !name.contains(":") &&
@@ -291,8 +291,8 @@ nonisolated enum OptionalDylibs {
     }
     static func arm64(_ bytes:Data)throws->Data {
         guard bytes.count>=32,bytes.count<=maximumFileSize else {throw fail("Choose a non-empty dylib smaller than 64 MB.")}
-        if try AdapterLoader.word(bytes,0)==0xbebafeca {
-            func big(_ offset:Int)throws->UInt32 {try AdapterLoader.word(bytes,offset).byteSwapped}
+        if try V3AdapterLoader.word(bytes,0)==0xbebafeca {
+            func big(_ offset:Int)throws->UInt32 {try V3AdapterLoader.word(bytes,offset).byteSwapped}
             let count=Int(try big(4))
             guard count>0,count<=32,bytes.count>=8+count*20 else {throw fail("Invalid universal dylib header.")}
             var selected:Data?
@@ -312,24 +312,24 @@ nonisolated enum OptionalDylibs {
     }
     static func validate(_ bytes:Data)throws {
         let thin=try arm64(bytes)
-        guard try AdapterLoader.word(thin,12)==6 else {throw fail("The selected file is not a Mach-O dynamic library.")}
-        let commands=try AdapterLoader.commands(thin)
+        guard try V3AdapterLoader.word(thin,12)==6 else {throw fail("The selected file is not a Mach-O dynamic library.")}
+        let commands=try V3AdapterLoader.commands(thin)
         var platform=false
         for c in commands {
-            let kind=try AdapterLoader.word(c,0)
+            let kind=try V3AdapterLoader.word(c,0)
             if kind==0x32 {
-                guard c.count>=24,[1,2,6].contains(try AdapterLoader.word(c,8)) else {throw fail("The dylib uses an unsupported platform.")}
+                guard c.count>=24,[1,2,6].contains(try V3AdapterLoader.word(c,8)) else {throw fail("The dylib uses an unsupported platform.")}
                 platform=true
             }
             if kind==0x24 || kind==0x25 {guard c.count>=16 else {throw fail("Invalid dylib platform metadata.")};platform=true}
             if kind==0x21 || kind==0x2c {
-                guard c.count>=20,try AdapterLoader.word(c,16)==0 else {throw fail("Encrypted dylibs are not supported.")}
+                guard c.count>=20,try V3AdapterLoader.word(c,16)==0 else {throw fail("Encrypted dylibs are not supported.")}
             }
         }
         guard platform else {throw fail("The dylib is missing platform metadata.")}
-        _ = try AdapterLoader.dependencies(commands)
+        _ = try V3AdapterLoader.dependencies(commands)
     }
-    static func read(_ url:URL)throws->OptionalDylib {
+    static func read(_ url:URL)throws->V3OptionalDylib {
         guard url.isFileURL,validName(url.lastPathComponent) else {throw fail("Choose a local .dylib file with a regular filename.")}
         let fd=Darwin.open(url.path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK)
         guard fd>=0 else {throw fail("Could not open \(url.lastPathComponent). Links are not accepted.")}
@@ -341,9 +341,9 @@ nonisolated enum OptionalDylibs {
         let bytes=try handle.read(upToCount:maximumFileSize+1) ?? Data()
         guard bytes.count==info.st_size else {throw fail("The dylib changed while it was being selected. Add it again.")}
         try validate(bytes)
-        return OptionalDylib(name:url.lastPathComponent,source:"Local file",data:bytes)
+        return V3OptionalDylib(name:url.lastPathComponent,source:"Local file",data:bytes)
     }
-    static func validateSelection(_ entries:[OptionalDylib])throws {
+    static func validateSelection(_ entries:[V3OptionalDylib])throws {
         guard entries.count<=maximumCount else {throw fail("Select up to 8 optional dylibs.")}
         guard Set(entries.map{$0.name.precomposedStringWithCanonicalMapping.lowercased()}).count==entries.count else {throw fail("A dylib with that filename is already selected.")}
         var total=0
@@ -354,7 +354,7 @@ nonisolated enum OptionalDylibs {
     }
     static let relativeFolder = "Frameworks/FnMacOptional"
 
-    static func install(_ entries:[OptionalDylib],into app:URL)throws->(paths:[String],report:[String]) {
+    static func install(_ entries:[V3OptionalDylib],into app:URL)throws->(paths:[String],report:[String]) {
         try validateSelection(entries)
         guard !entries.isEmpty else {return([], ["Optional dylibs: none selected; no user-added libraries are installed."])}
         let fm=FileManager.default
@@ -379,7 +379,7 @@ nonisolated enum OptionalDylibs {
 // Exact identities of unprepared executables verified against local test inputs.
 // This is an allowlist, not a fuzzy instruction fingerprint. Game/tweak code is
 // supplied by the IPA; this installer does not implement its upstream fixes.
-nonisolated enum SupportedBuilds {
+nonisolated enum V3SupportedBuilds {
     static let hashesByVersion: [String:Set<String>] = ["44.00":[
         // Original Fortnite 44.00 KBM IPA.
         "51e4755b12a1eb06a0fc298f95ebbb8a9d74e1aa88162540066f1ed3e26fc8a9",
@@ -396,7 +396,7 @@ nonisolated enum SupportedBuilds {
         "16c6c66587028d689e7a96eb0e41243210ecf49d7026759ed43432a865d0567d"
     ]]
 
-    private static let registry=TestedIPARegistry(bundled:hashesByVersion)
+    private static let registry=V3TestedIPARegistry(bundled:hashesByVersion)
     static var currentHashes:[String:Set<String>] {registry.snapshot}
     static func refresh(resources: URL, force: Bool = false) -> String {
         let keys=["UpdatePublicKey.bin","UpdatePublicKey-macbook.bin"].compactMap {name in
@@ -411,13 +411,13 @@ nonisolated enum SupportedBuilds {
     }
 }
 
-nonisolated struct TestedIPAManifest:Codable {
+nonisolated struct V3TestedIPAManifest:Codable {
     let schema:Int
     let revision:Int
     let builds:[String:[String]]
 }
 
-nonisolated final class TestedIPARegistry {
+nonisolated final class V3TestedIPARegistry {
     static let base="https://raw.githubusercontent.com/JustPatrox/FnMacInstaller/main/TestedIPAs/"
     static let manifestURL=URL(string:base+"registry.json")!
     private let state=NSLock()
@@ -429,12 +429,12 @@ nonisolated final class TestedIPARegistry {
     init(bundled:[String:Set<String>]) {hashes=bundled}
     var snapshot:[String:Set<String>] {state.lock();defer{state.unlock()};return hashes}
     var currentRevision:Int {state.lock();defer{state.unlock()};return revision}
-    static func verify(_ bytes:Data,signature:Data,keys:[Data])throws->TestedIPAManifest {
+    static func verify(_ bytes:Data,signature:Data,keys:[Data])throws->V3TestedIPAManifest {
         guard bytes.count<=128*1024,signature.count==64,keys.contains(where:{raw in
             guard let key=try? Curve25519.Signing.PublicKey(rawRepresentation:raw) else{return false}
             return key.isValidSignature(signature,for:bytes)
         }) else {throw NSError(domain:"TestedIPAs",code:1,userInfo:[NSLocalizedDescriptionKey:"The tested IPA list has an invalid signature."])}
-        let manifest=try JSONDecoder().decode(TestedIPAManifest.self,from:bytes)
+        let manifest=try JSONDecoder().decode(V3TestedIPAManifest.self,from:bytes)
         guard manifest.schema==1,manifest.revision>0,manifest.revision<=1_000_000_000,
               !manifest.builds.isEmpty,manifest.builds.count<=128,
               manifest.builds.values.reduce(0,{$0+$1.count})<=2048,
@@ -454,14 +454,14 @@ nonisolated final class TestedIPARegistry {
         guard value.revision != revision || next==hashes else {throw NSError(domain:"TestedIPAs",code:4,userInfo:[NSLocalizedDescriptionKey:"The tested IPA list revision was reused."])}
         hashes=next;revision=value.revision
     }
-    func refresh(keys:[Data],cache:URL?,bundledDirectory:URL?=nil,force:Bool=false,now:Date=Date(),fetch:(URL,Int)throws->Data = TestedRegistryDownload.get)->String {
+    func refresh(keys:[Data],cache:URL?,bundledDirectory:URL?=nil,force:Bool=false,now:Date=Date(),fetch:(URL,Int)throws->Data = V3TestedRegistryDownload.get)->String {
         fetching.lock();defer{fetching.unlock()}
         guard !keys.isEmpty else {return "Using bundled tested IPAs; verification keys are unavailable."}
         if !loaded {
             loaded=true
             if let bundledDirectory,
                let bytes=try? Data(contentsOf:bundledDirectory.appendingPathComponent("registry.json")),bytes.count<=128*1024,
-               let manifest=try? JSONDecoder().decode(TestedIPAManifest.self,from:bytes),manifest.revision>0,manifest.revision<=1_000_000_000,
+               let manifest=try? JSONDecoder().decode(V3TestedIPAManifest.self,from:bytes),manifest.revision>0,manifest.revision<=1_000_000_000,
                let signature=try? Data(contentsOf:bundledDirectory.appendingPathComponent("signatures/\(manifest.revision).sig")) {
                 try? apply(bytes,signature,keys:keys)
             }
@@ -477,7 +477,7 @@ nonisolated final class TestedIPARegistry {
         do {
             let manifest=try fetch(Self.manifestURL,128*1024)
             guard manifest.count<=128*1024 else {throw NSError(domain:"TestedIPAs",code:5)}
-            let unsigned=try JSONDecoder().decode(TestedIPAManifest.self,from:manifest)
+            let unsigned=try JSONDecoder().decode(V3TestedIPAManifest.self,from:manifest)
             guard unsigned.revision>0,unsigned.revision<=1_000_000_000 else {throw NSError(domain:"TestedIPAs",code:6)}
             let signature=try fetch(URL(string:Self.base+"signatures/\(unsigned.revision).sig")!,64)
             try apply(manifest,signature,keys:keys)
@@ -498,18 +498,18 @@ nonisolated final class TestedIPARegistry {
 }
 
 // The URLSession delegate queue is serial. The caller reads results after the semaphore signals.
-private nonisolated final class TestedRegistryDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+private nonisolated final class V3TestedRegistryDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     let maximum:Int
     let finished=DispatchSemaphore(value:0)
     var bytes=Data()
     var failure:Error?
     init(_ maximum:Int) {self.maximum=maximum}
     static func allowed(_ url:URL)->Bool {
-        url.scheme=="https" && url.host=="raw.githubusercontent.com" && url.user==nil && url.password==nil && url.port==nil && url.absoluteString.hasPrefix(TestedIPARegistry.base)
+        url.scheme=="https" && url.host=="raw.githubusercontent.com" && url.user==nil && url.password==nil && url.port==nil && url.absoluteString.hasPrefix(V3TestedIPARegistry.base)
     }
     static func get(_ url:URL,_ maximum:Int)throws->Data {
         guard allowed(url) else {throw NSError(domain:"TestedIPAs",code:7)}
-        let delegate=TestedRegistryDownload(maximum)
+        let delegate=V3TestedRegistryDownload(maximum)
         let configuration=URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest=6;configuration.timeoutIntervalForResource=10
         configuration.urlCache=nil;configuration.httpCookieStorage=nil
@@ -542,14 +542,14 @@ private nonisolated final class TestedRegistryDownload: NSObject, URLSessionData
     }
 }
 
-nonisolated struct UpdateFailure: LocalizedError {
+nonisolated struct V3UpdateFailure: LocalizedError {
     let message: String
     var errorDescription: String? { message }
 }
 
 
 nonisolated enum DirectInstallResources {
-    static func fail(_ message: String) -> UpdateFailure { UpdateFailure(message: message) }
+    static func fail(_ message: String) -> V3UpdateFailure { V3UpdateFailure(message: message) }
     static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format:"%02x",$0) }.joined() }
     static func acquireLock(_ target: URL) throws -> Int32 {
         let name = ".FnMacUpdate-"+String(hash(Data(target.standardizedFileURL.path.utf8)).prefix(12))+".lock"

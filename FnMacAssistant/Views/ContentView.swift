@@ -5,29 +5,49 @@
 //  Created by Isacucho on 06/11/25.
 //
 
+import Combine
 import SwiftUI
 
 struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var router = AppRouter.shared
+    @State private var dropTargeted = false
     @State private var selection: SidebarSection = .home
-    @AppStorage("startupSidebarSection") private var startupSidebarSectionRaw = SidebarSection.home.rawValue
-    @AppStorage("showAdvancedTools") private var showAdvancedTools = false
+    @AppStorage(SidebarSection.storageKey) private var startupSidebarSectionRaw = SidebarSection.home.rawValue
+    @State private var backStack: [SidebarSection] = []
+    @State private var forwardStack: [SidebarSection] = []
+    @State private var isTraversingHistory = false
+    @State private var isFullScreen = false
     @AppStorage("v3ShowUnfinishedSetup") private var showUnfinishedSetup = true
     @State private var showingV3Setup = false
-    @State private var isSidebarVisible: Bool = true
+    @State private var v3SetupStep: V3SetupView.Step?
+    @State private var v3SetupMethod: V3InstallMethod?
+    @State private var didHandlePrereleaseSheet = false
+    @State private var didHandleReleaseNotesSheet = false
+    @ObservedObject private var releaseChecker = AppReleaseChecker.shared
+    @ObservedObject private var releaseNotesPresenter = ReleaseNotesPresenter.shared
+    @ObservedObject private var issueReportPresenter = IssueReportPresenter.shared
+    @State private var showingReleaseNotes = false
     @ObservedObject private var sparkleUpdater = SparkleUpdaterService.shared
     @ObservedObject private var dataManager = DataManagementManager.shared
     @ObservedObject private var patchManager = PatchManager.shared
     @ObservedObject private var containerLocator = FortniteContainerLocator.shared
+    @ObservedObject private var ipaFetcher = IPAFetcher.shared
     @AppStorage("suppressPrereleasePopupVersion") private var suppressPrereleasePopupVersion = ""
-    @State private var showingPrereleaseNotice = false
+    @State private var startupSheet: StartupSheet?
+    @State private var didPresentUnsupportedMacOSSheet = false
     @State private var showExternalDriveWarning = false
     @State private var showDataPathResetPrompt = false
     @State private var startupIssuePath = ""
+    @AppStorage("showAdvancedTools") private var showAdvancedTools = false
+    @State private var pendingContainerWorkflow: PendingContainerWorkflow?
     @State private var showStartupOperationError = false
     @State private var startupOperationErrorMessage = ""
     @State private var acknowledgedExternalDisconnectPath: String?
-    @State private var showStartupContainerAccessAlert = false
+    @State private var showStartupFullDiskAlert = false
     @State private var showStartupDuplicateContainersSheet = false
     @State private var startupSelectedContainer: FortniteContainerLocator.ContainerCandidate?
     @State private var startupExtraContainers: [FortniteContainerLocator.ContainerCandidate] = []
@@ -41,52 +61,57 @@ struct ContentView: View {
     @State private var startupContainerActionInProgress = false
     @State private var startupContainerActionMessage = ""
     @State private var startupContainerDeleteErrorMessage: String?
-    @State private var pendingContainerWorkflow: PendingContainerWorkflow?
-
-    private enum PendingContainerWorkflow: String {
-        case updateAssistantStart
-        case gameAssetsDownload
-    }
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [
-                    colorScheme == .dark
-                    ? Color.black.opacity(0.16)
-                    : Color.white.opacity(0.42),
-                    colorScheme == .dark
-                    ? Color.black.opacity(0.06)
-                    : Color.white.opacity(0.22)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .blur(radius: 12)
+            if reduceTransparency || colorSchemeContrast == .increased {
+                Color(nsColor: .windowBackgroundColor)
+                    .ignoresSafeArea()
+            } else {
+                LinearGradient(
+                    colors: [
+                        colorScheme == .dark
+                        ? Color.black.opacity(0.16)
+                        : Color.white.opacity(0.42),
+                        colorScheme == .dark
+                        ? Color.black.opacity(0.06)
+                        : Color.white.opacity(0.22)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .blur(radius: 12)
+                .ignoresSafeArea()
+            }
 
-            HStack(spacing: 0) {
-                if isSidebarVisible {
-                    SidebarView(selection: $selection)
-                        .transition(.move(edge: .leading).combined(with: .opacity))
-                        .zIndex(1)
-                }
-
-                Divider()
+            VStack(spacing: 0) {
+                TopBar(
+                    selection: $selection,
+                    showsReleases: selection == .releases,
+                    leadingInset: isFullScreen ? 12 : 80,
+                    canGoBack: !backStack.isEmpty,
+                    canGoForward: !forwardStack.isEmpty,
+                    goBack: goBack,
+                    goForward: goForward
+                )
+                .background(WindowChromeConfigurator(isFullScreen: $isFullScreen))
 
                 ZStack {
                     switch selection {
                     case .home:
+                        HomeView(selection: $selection)
+                    case .dashboard:
                         V3DashboardView()
-                    case .legacyHome:
-                        HomeView()
-                    case .patch:
-                        PatchView()
-                    case .gameAssets:
-                        GameAssetsView()
-                    case .dataManagement:
-                        DataManagementView()
                     case .updateAssistant:
                         UpdateAssistantView()
+                    case .gameAssets:
+                        GameAssetsView()
+                    case .patch:
+                        PatchView()
+                    case .dataManagement:
+                        DataManagementView()
+                    case .releases:
+                        ReleasesView()
                     case .faq:
                         FAQView()
                     case .settings:
@@ -94,26 +119,104 @@ struct ContentView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: selection)
+
+                DownloadTrayView()
             }
+            .ignoresSafeArea(.container, edges: .top)
+
+            if dropTargeted {
+                IPADropHighlight(title: "Drop to use this IPA")
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first(where: { $0.isFileURL && $0.pathExtension.lowercased() == "ipa" }) else { return false }
+            return SystemIntegration.shared.openIPA(at: url)
+        } isTargeted: { targeted in
+            if reduceMotion {
+                dropTargeted = targeted
+            } else {
+                withAnimation(.easeOut(duration: 0.15)) { dropTargeted = targeted }
+            }
+        }
+        .onReceive(router.$request.compactMap { $0 }) { section in
+            router.request = nil
+            if showAdvancedTools || !section.isAdvanced { selection = section }
+        }
+        .onChange(of: showAdvancedTools) { _, enabled in
+            if !enabled {
+                if selection.isAdvanced { selection = .home }
+                backStack.removeAll(where: \.isAdvanced)
+                forwardStack.removeAll(where: \.isAdvanced)
+            }
+        }
+        .onChange(of: selection) { oldValue, _ in
+            if isTraversingHistory {
+                isTraversingHistory = false
+                return
+            }
+            if showAdvancedTools || !oldValue.isAdvanced { backStack.append(oldValue) }
+            if backStack.count > 50 {
+                backStack.removeFirst()
+            }
+            forwardStack.removeAll()
         }
         .containerBackground(
             colorScheme == .dark ? .ultraThickMaterial : .regularMaterial,
             for: .window
         )
-        .sheet(isPresented: $showingV3Setup, onDismiss: showPrereleaseNoticeIfNeeded) {
-            V3SetupView(model: V3SetupModel.shared)
+        .sheet(isPresented: $showingV3Setup, onDismiss: {
+            v3SetupStep = nil
+            v3SetupMethod = nil
+            Task {
+                await V3SetupModel.shared.refreshSetupStatus()
+                if !presentPendingReleaseNotes() {
+                    queueNextStartupSheet()
+                }
+            }
+        }) {
+            V3SetupView(model: V3SetupModel.shared, initialStep: v3SetupStep, initialMethod: v3SetupMethod)
         }
-        .sheet(isPresented: $showingPrereleaseNotice) {
-            UpdatePromptSheet(
-                title: "Pre-release Build",
-                message: prereleaseMessage,
-                suppressLabel: "Do not show again",
-                suppressValue: prereleaseSuppressBinding,
-                primaryTitle: "Open Discord",
-                primaryAction: openDiscord,
-                secondaryTitle: "Close",
-                onDismiss: { showingPrereleaseNotice = false }
-            )
+        .sheet(item: $startupSheet, onDismiss: { presentPendingReleaseNotes() }) { sheet in
+            switch sheet {
+            case .prerelease:
+                UpdatePromptSheet(
+                    title: "Pre-release Build",
+                    message: prereleaseMessage,
+                    suppressLabel: "Do not show again",
+                    suppressValue: prereleaseSuppressBinding,
+                    primaryTitle: "Open Discord",
+                    primaryAction: openDiscord,
+                    secondaryTitle: "Close",
+                    onDismiss: { startupSheet = nil }
+                )
+            case .unsupportedMacOS:
+                StartupNoticeSheet(
+                    title: ipaFetcher.macOSSupportStatus?.title ?? "Unsupported macOS Version",
+                    message: ipaFetcher.macOSSupportStatus?.message ?? "This macOS version is not currently supported.",
+                    primaryTitle: "Close",
+                    onDismiss: {
+                        didPresentUnsupportedMacOSSheet = true
+                        startupSheet = nil
+                    }
+                )
+            case .releaseNotes:
+                if let prompt = releaseChecker.pendingPrompt {
+                    ReleaseNotesPromptSheet(
+                        prompt: prompt,
+                        suppressValue: releaseNotesSuppressBinding(for: prompt),
+                        openReleases: {
+                            releaseNotesPresenter.isPresented = true
+                            startupSheet = nil
+                        },
+                        installUpdate: {
+                            startupSheet = nil
+                            sparkleUpdater.checkForUpdates()
+                        },
+                        onDismiss: { startupSheet = nil }
+                    )
+                }
+            }
         }
         .alert("External Drive Not Connected", isPresented: $showExternalDriveWarning) {
             Button("Check Again") {
@@ -145,11 +248,12 @@ struct ContentView: View {
         } message: {
             Text(startupOperationErrorMessage)
         }
-        .alert("Select a Fortnite Container", isPresented: $showStartupContainerAccessAlert) {
-            Button("Select Fortnite Container…") {
-                if let url = containerLocator.chooseFortniteContainer() {
-                    containerLocator.manuallySetContainer(path: url.path)
-                    resumePendingContainerWorkflowIfNeeded()
+        .alert("Full Disk Access Needed", isPresented: $showStartupFullDiskAlert) {
+            Button("Open Privacy & Security") {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy") {
+                    NSWorkspace.shared.open(url)
+                } else if let fallback = URL(string: "x-apple.systempreferences:com.apple.preference.security") {
+                    NSWorkspace.shared.open(fallback)
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -178,25 +282,37 @@ struct ContentView: View {
         } message: {
             Text(startupContainerDeleteErrorMessage ?? "Container action failed.")
         }
-        .sheet(isPresented: $showStartupDuplicateContainersSheet) {
+        .sheet(isPresented: $showStartupDuplicateContainersSheet, onDismiss: { presentPendingReleaseNotes() }) {
             duplicateContainersSheet
         }
-        .sheet(isPresented: $showStartupAmbiguousContainerSheet) {
+        .sheet(isPresented: $showStartupAmbiguousContainerSheet, onDismiss: { presentPendingReleaseNotes() }) {
             ambiguousContainersSheet
         }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) { ToolConsoleButton() }
-            ToolbarItem(placement: .navigation) {
-                Button(action: {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        isSidebarVisible.toggle()
-                    }
-                }) {
-                    Image(systemName: "sidebar.left")
+        .sheet(isPresented: $showingReleaseNotes, onDismiss: {
+            releaseNotesPresenter.dismiss()
+            queueNextStartupSheet()
+        }) {
+            ReleasesView(onClose: { showingReleaseNotes = false })
+                .frame(minWidth: 620, idealWidth: 680, maxWidth: .infinity, minHeight: 520, idealHeight: 640, maxHeight: .infinity)
+                .background {
+                    Button("") { showingReleaseNotes = false }
+                        .keyboardShortcut(.cancelAction)
+                        .opacity(0)
+                        .accessibilityHidden(true)
                 }
-                .help(isSidebarVisible ? "Hide Sidebar" : "Show Sidebar")
+        }
+        .sheet(isPresented: $issueReportPresenter.isPresented) {
+            IssueReportSheet()
+        }
+        .onChange(of: releaseNotesPresenter.isPresented) { _, requested in
+            if requested {
+                presentPendingReleaseNotes()
+            } else if showingReleaseNotes {
+                showingReleaseNotes = false
             }
         }
+        .toolbar(.hidden, for: .windowToolbar)
+        .toolbar(removing: .title)
         .onChange(of: containerLocator.cachedPath) { _, newValue in
             if newValue != nil {
                 showStartupDuplicateContainersSheet = false
@@ -211,25 +327,33 @@ struct ContentView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: FortniteContainerLocator.requestAutoDetectionNotification)) { notification in
-            if let workflowRaw = notification.userInfo?[FortniteContainerLocator.requestAutoDetectionWorkflowKey] as? String,
-               let workflow = PendingContainerWorkflow(rawValue: workflowRaw) {
-                pendingContainerWorkflow = workflow
+            if let raw = notification.userInfo?[FortniteContainerLocator.requestAutoDetectionWorkflowKey] as? String {
+                pendingContainerWorkflow = PendingContainerWorkflow(rawValue: raw)
             }
             Task {
                 await performStartupContainerDetectionIfNeeded(force: true)
             }
         }
-        .onChange(of: showAdvancedTools) { _, enabled in
-            if !enabled && selection.isAdvanced {
-                selection = .home
-            }
-            if !enabled && SidebarSection(rawValue: startupSidebarSectionRaw)?.isAdvanced == true {
-                startupSidebarSectionRaw = SidebarSection.home.rawValue
-            }
-        }
         .task {
-            let setup = V3SetupModel.shared
-            if setup.ipaTool == nil && !setup.busy { await setup.checkTool() }
+            let resolvedStartupSection = SidebarSection.startupSection(from: startupSidebarSectionRaw)
+            if resolvedStartupSection.rawValue != startupSidebarSectionRaw {
+                startupSidebarSectionRaw = resolvedStartupSection.rawValue
+            }
+            if resolvedStartupSection != selection {
+                isTraversingHistory = true
+                selection = resolvedStartupSection
+            }
+
+            RemoteBanner.shared.start()
+            await presentUnfinishedSetupIfNeeded()
+            await ipaFetcher.fetchAvailableIPAs()
+            queueNextStartupSheet()
+            await releaseChecker.checkAtLaunch()
+            queueNextStartupSheet()
+
+            await performStartupContainerDetectionIfNeeded()
+            performStartupDataPathCheck()
+            await monitorExternalDriveDisconnects()
         }
         .task {
             while !Task.isCancelled {
@@ -237,28 +361,53 @@ struct ContentView: View {
                 try? await Task.sleep(for: .seconds(7200))
             }
         }
-        .task {
-            showingV3Setup = showUnfinishedSetup && !V3SetupModel.shared.completed
-            if let startupSection = SidebarSection(rawValue: startupSidebarSectionRaw),
-               showAdvancedTools || !startupSection.isAdvanced {
-                selection = startupSection
-            } else {
-                selection = .home
-                startupSidebarSectionRaw = SidebarSection.home.rawValue
+        .onChange(of: startupSheet) { _, newValue in
+            if newValue == nil {
+                queueNextStartupSheet()
             }
-
-            if !showingV3Setup { showPrereleaseNoticeIfNeeded() }
         }
-        .task(id: showAdvancedTools) {
-            guard showAdvancedTools else { return }
-            await performStartupContainerDetectionIfNeeded()
-            performStartupDataPathCheck()
-            await monitorExternalDriveDisconnects()
+        .onChange(of: showStartupDuplicateContainersSheet) { _, isShown in
+            if !isShown { queueNextStartupSheet() }
+        }
+        .onChange(of: showStartupAmbiguousContainerSheet) { _, isShown in
+            if !isShown { queueNextStartupSheet() }
         }
     }
 
-    private func showPrereleaseNoticeIfNeeded() {
-        showingPrereleaseNotice = sparkleUpdater.isPrereleaseBuild && !isPrereleaseSuppressedForCurrent
+    private func presentUnfinishedSetupIfNeeded() async {
+        let setup = V3SetupModel.shared
+        await setup.ensureIPAToolChecked()
+        await setup.waitUntilIdle()
+        await setup.refreshSetupStatus()
+        guard showUnfinishedSetup, setup.needsSetupAtLaunch else { return }
+        if setup.method == nil {
+            v3SetupStep = .welcome
+            v3SetupMethod = nil
+        } else if setup.method == .exportIPA && setup.email.isEmpty {
+            v3SetupStep = .appleAccount
+            v3SetupMethod = setup.method
+        } else if setup.needsEnrollment && !setup.hasVerifiedEnrollment {
+            v3SetupStep = .compatibility
+            v3SetupMethod = setup.method
+        } else {
+            v3SetupStep = .method
+            v3SetupMethod = setup.method
+        }
+        showingV3Setup = true
+    }
+
+    private func goBack() {
+        guard let previous = backStack.popLast(), previous != selection else { return }
+        forwardStack.append(selection)
+        isTraversingHistory = true
+        selection = previous
+    }
+
+    private func goForward() {
+        guard let next = forwardStack.popLast(), next != selection else { return }
+        backStack.append(selection)
+        isTraversingHistory = true
+        selection = next
     }
 
     private var prereleaseMessage: String {
@@ -279,6 +428,45 @@ struct ContentView: View {
                     suppressPrereleasePopupVersion = ""
                 }
             }
+        )
+    }
+
+    @discardableResult
+    private func presentPendingReleaseNotes() -> Bool {
+        guard releaseNotesPresenter.isPresented, !showingReleaseNotes, startupSheet == nil, !showingV3Setup,
+              !showStartupDuplicateContainersSheet, !showStartupAmbiguousContainerSheet else { return false }
+        showingReleaseNotes = true
+        return true
+    }
+
+    private func queueNextStartupSheet() {
+        guard startupSheet == nil, !showingV3Setup, !showingReleaseNotes, !releaseNotesPresenter.isPresented,
+              !showStartupDuplicateContainersSheet, !showStartupAmbiguousContainerSheet else { return }
+
+        if !didHandlePrereleaseSheet {
+            didHandlePrereleaseSheet = true
+            if sparkleUpdater.isPrereleaseBuild && !isPrereleaseSuppressedForCurrent {
+                startupSheet = .prerelease
+                return
+            }
+        }
+
+        if ipaFetcher.macOSSupportStatus != nil && !didPresentUnsupportedMacOSSheet {
+            startupSheet = .unsupportedMacOS
+            return
+        }
+
+        if !didHandleReleaseNotesSheet, releaseChecker.pendingPrompt != nil {
+            didHandleReleaseNotesSheet = true
+            releaseChecker.markPresented()
+            startupSheet = .releaseNotes
+        }
+    }
+
+    private func releaseNotesSuppressBinding(for prompt: AppReleaseChecker.Prompt) -> Binding<Bool> {
+        Binding(
+            get: { releaseChecker.isSuppressed(prompt) },
+            set: { releaseChecker.setSuppressed($0, for: prompt) }
         )
     }
 
@@ -353,18 +541,18 @@ struct ContentView: View {
         verifiedSelection: Bool = false
     ) {
         showStartupPatchFortniteAlert = false
-        showStartupContainerAccessAlert = false
+        showStartupFullDiskAlert = false
 
         if outcome.accessDenied {
             startupContainerWasVerified = false
-            showStartupContainerAccessAlert = true
+            showStartupFullDiskAlert = true
             return
         }
 
         if let selected = outcome.selected {
             showStartupAmbiguousContainerSheet = false
             containerLocator.cachedPath = selected.path
-            resumePendingContainerWorkflowIfNeeded()
+            resumePendingContainerWorkflow()
             if !outcome.additional.isEmpty {
                 presentStartupDuplicateContainers(
                     selected: selected,
@@ -399,7 +587,7 @@ struct ContentView: View {
     private func useSuggestedStartupContainer() {
         guard let suggested = startupSuggestedContainer else { return }
         containerLocator.cachedPath = suggested.path
-        resumePendingContainerWorkflowIfNeeded()
+        resumePendingContainerWorkflow()
         let extras = startupAmbiguousCandidates.filter { $0.path != suggested.path }
         showStartupAmbiguousContainerSheet = false
         if !extras.isEmpty {
@@ -413,6 +601,16 @@ struct ContentView: View {
         }
     }
 
+    private func resumePendingContainerWorkflow() {
+        guard let workflow = pendingContainerWorkflow else { return }
+        pendingContainerWorkflow = nil
+        let notification = switch workflow {
+        case .updateAssistantStart: FortniteContainerLocator.resumeUpdateAssistantNotification
+        case .gameAssetsDownload: FortniteContainerLocator.resumeGameAssetsDownloadNotification
+        }
+        NotificationCenter.default.post(name: notification, object: nil)
+    }
+
     @MainActor
     private func presentStartupDuplicateContainers(
         selected: FortniteContainerLocator.ContainerCandidate,
@@ -422,28 +620,9 @@ struct ContentView: View {
         startupContainerWasVerified = verifiedSelection
         startupSelectedContainer = selected
         startupExtraContainers = extras
-        startupSelectedExtraContainerPaths = Set(extras.map(\.path))
+        startupSelectedExtraContainerPaths = Set(extras.map(\.path).filter(FortniteContainerLocator.canDeleteDetectedContainer))
         DispatchQueue.main.async {
             showStartupDuplicateContainersSheet = true
-        }
-    }
-
-    @MainActor
-    private func resumePendingContainerWorkflowIfNeeded() {
-        guard let workflow = pendingContainerWorkflow else { return }
-        pendingContainerWorkflow = nil
-
-        switch workflow {
-        case .updateAssistantStart:
-            NotificationCenter.default.post(
-                name: FortniteContainerLocator.resumeUpdateAssistantNotification,
-                object: nil
-            )
-        case .gameAssetsDownload:
-            NotificationCenter.default.post(
-                name: FortniteContainerLocator.resumeGameAssetsDownloadNotification,
-                object: nil
-            )
         }
     }
 
@@ -473,7 +652,7 @@ struct ContentView: View {
 
             if let selected = startupSelectedContainer {
                 containerCard(
-                    title: "Selected container (kept):",
+                    title: "\(FortniteContainerLocator.containerRoleLabel(for: selected.path)) (kept):",
                     candidate: selected
                 )
             }
@@ -492,9 +671,14 @@ struct ContentView: View {
                                     }
                                 }
                             )) {
-                                Text(candidate.path)
-                                    .font(.system(size: 12, design: .monospaced))
-                                    .textSelection(.enabled)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(FortniteContainerLocator.containerRoleLabel(for: candidate.path))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(.secondary)
+                                    Text(candidate.path)
+                                        .font(.system(size: 12, design: .monospaced))
+                                        .textSelection(.enabled)
+                                }
                             }
 
                             HStack(spacing: 14) {
@@ -526,7 +710,7 @@ struct ContentView: View {
             }
         }
         .padding(20)
-        .frame(width: 640)
+        .frame(minWidth: 480, idealWidth: 640, maxWidth: 640)
     }
 
     private var ambiguousContainersSheet: some View {
@@ -621,7 +805,7 @@ struct ContentView: View {
             }
         }
         .padding(20)
-        .frame(width: 680)
+        .frame(minWidth: 480, idealWidth: 680, maxWidth: 680)
     }
 
     @ViewBuilder
@@ -672,411 +856,100 @@ struct ContentView: View {
     }
 }
 
-// MARK: - Sidebar View
-struct SidebarView: View {
-    @AppStorage("showAdvancedTools") private var showAdvancedTools = false
-    @Environment(\.colorScheme) private var colorScheme
-    @Binding var selection: SidebarSection
-    @State private var isAdvancedExpanded = false
-    @ObservedObject private var setup = V3SetupModel.shared
-    @ObservedObject private var fortDLManager = FortDLManager.shared
-    @ObservedObject private var updateAssistantManager = UpdateAssistantManager.shared
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("FnMacAssistant")
-                .font(.title2)
-                .fontWeight(.bold)
-                .padding(.horizontal, 16)
-                .padding(.top, 20)
-
-            VStack(alignment: .leading, spacing: 6) {
-                SidebarButton(
-                    label: "Dashboard",
-                    systemImage: "house.fill",
-                    isSelected: selection == .home
-                ) { selection = .home }
-
-                SidebarButton(
-                    label: SidebarSection.dataManagement.title,
-                    systemImage: SidebarSection.dataManagement.symbol,
-                    isSelected: selection == .dataManagement
-                ) { selection = .dataManagement }
-
-                if showAdvancedTools {
-                    SidebarButton(
-                        label: "Advanced",
-                        systemImage: "wrench.and.screwdriver",
-                        isSelected: selection.isAdvanced && !isAdvancedExpanded,
-                        disclosureExpanded: isAdvancedExpanded
-                    ) {
-                        isAdvancedExpanded.toggle()
-                    }
-                    .accessibilityValue(isAdvancedExpanded ? "Expanded" : "Collapsed")
-
-                    if isAdvancedExpanded {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(SidebarSection.allCases.filter(\.isAdvanced)) { section in
-                                SidebarButton(
-                                    label: section.title,
-                                    systemImage: section.symbol,
-                                    isSelected: selection == section
-                                ) { selection = section }
-                            }
-                        }
-                        .padding(.leading, 12)
-                    }
-                }
-                SidebarButton(
-                    label: "Settings",
-                    systemImage: "gearshape.fill",
-                    isSelected: selection == .settings
-                ) { selection = .settings }
-            }
-            .padding(.top, 10)
-            .padding(.horizontal, 8)
-            .focusSection()
-            
-            Spacer()
-
-            if hasAnyDownloadSummary {
-                VStack(alignment: .leading, spacing: 10) {
-                    if showsFortniteInstall {
-                        downloadSummaryCard(
-                            title: "Fortnite",
-                            subtitle: setup.installationStatus ?? "Preparing…",
-                            progress: setup.installationProgress,
-                            progressLabel: "",
-                            stateLabel: "In progress",
-                            showClear: false,
-                            showCancel: true,
-                            subtitleLineLimit: 3,
-                            onOpen: { selection = .home },
-                            onClear: {},
-                            onCancel: { setup.installationTask?.cancel() }
-                        )
-                    }
-
-                    if showAdvancedTools, selection != .gameAssets,
-                       (fortDLManager.isDownloading || fortDLManager.isInstalling || fortDLManager.isDone) {
-                        downloadSummaryCard(
-                            title: "Game Assets",
-                            subtitle: assetsSubtitle,
-                            progress: fortDLManager.downloadProgress,
-                            progressLabel: assetsProgressText,
-                            stateLabel: assetsStateLabel,
-                            showClear: fortDLManager.isDone,
-                            showCancel: fortDLManager.isDownloading,
-                            onOpen: {
-                                selection = .gameAssets
-                            },
-                            onClear: {
-                                fortDLManager.clearCompletedDownload()
-                            },
-                            onCancel: {
-                                fortDLManager.cancelDownload()
-                            }
-                        )
-                    }
-
-                    if showAdvancedTools, selection != .updateAssistant,
-                       (updateAssistantManager.isDownloading || updateAssistantManager.isDone) {
-                        downloadSummaryCard(
-                            title: "Update Assistant",
-                            subtitle: updateAssistantManager.statusMessage,
-                            progress: updateAssistantManager.downloadProgress,
-                            progressLabel: updateAssistantProgressText,
-                            stateLabel: updateAssistantStateLabel,
-                            showClear: updateAssistantManager.isDone,
-                            showCancel: updateAssistantManager.isDownloading,
-                            onOpen: {
-                                selection = .updateAssistant
-                            },
-                            onClear: {
-                                updateAssistantManager.stop()
-                            },
-                            onCancel: {
-                                updateAssistantManager.stop()
-                            }
-                        )
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 12)
-            }
-            SidebarButton(
-                label: "Credits",
-                systemImage: SidebarSection.legacyHome.symbol,
-                isSelected: selection == .legacyHome
-            ) { selection = .legacyHome }
-            .padding(.horizontal, 8)
-            .padding(.bottom, 12)
-        }
-        .frame(width: 200)
-        .onChange(of: selection, initial: true) { _, section in
-            if section.isAdvanced { isAdvancedExpanded = true }
-        }
-        .onChange(of: showAdvancedTools) { _, enabled in
-            if !enabled { isAdvancedExpanded = false }
-        }
-    }
-
-    private var showsFortniteInstall: Bool {
-        selection != .home && setup.installationTask != nil
-    }
-
-    private var hasAnyDownloadSummary: Bool {
-        let hasAssetsDownload = showAdvancedTools && selection != .gameAssets &&
-            (fortDLManager.isDownloading || fortDLManager.isInstalling || fortDLManager.isDone)
-        let hasUpdateAssistant = showAdvancedTools && selection != .updateAssistant &&
-            (updateAssistantManager.isDownloading || updateAssistantManager.isDone)
-        return showsFortniteInstall || hasAssetsDownload || hasUpdateAssistant
-    }
-
-    private var assetsSubtitle: String {
-        if fortDLManager.downloadAllAssets {
-            return "All assets"
-        }
-
-        let assetsCount = fortDLManager.selectedAssets.count
-        let layersCount = fortDLManager.selectedLayers.count
-
-        if layersCount == 1, let layerName = fortDLManager.selectedLayers.first,
-           isFullLayerSelected(layerName: layerName) {
-            return layerName
-        }
-        if assetsCount == 1, let name = fortDLManager.selectedAssets.first {
-            return name
-        }
-        if assetsCount > 1 {
-            return "Multiple tags"
-        }
-        if layersCount == 1, let name = fortDLManager.selectedLayers.first {
-            return name
-        }
-        if layersCount > 1 {
-            return "Multiple layers"
-        }
-
-        return "Game assets"
-    }
-
-    private func isFullLayerSelected(layerName: String) -> Bool {
-        guard let layer = fortDLManager.layers.first(where: { $0.name == layerName }) else {
-            return false
-        }
-        let assetNames = Set(layer.assets.map(\.name))
-        return !assetNames.isEmpty && assetNames.isSubset(of: fortDLManager.selectedAssets)
-    }
-
-    private var assetsProgressText: String {
-        if fortDLManager.isInstalling {
-            return "Installing…"
-        }
-        if fortDLManager.isDone {
-            return "Done"
-        }
-        return fortDLManager.downloadProgressLabel
-    }
-
-    private var assetsStateLabel: String {
-        if fortDLManager.isInstalling {
-            return "Installing"
-        }
-        if fortDLManager.isDone {
-            return "Done"
-        }
-        return fortDLManager.downloadPercentageLabel
-    }
-
-    private var updateAssistantProgressText: String {
-        if updateAssistantManager.isDone {
-            return "Done"
-        }
-        return updateAssistantManager.downloadProgressLabel
-    }
-
-    private var updateAssistantStateLabel: String {
-        if updateAssistantManager.isDone {
-            return "Done"
-        }
-        return updateAssistantManager.downloadPercentageLabel
-    }
-
-    @ViewBuilder
-    private func downloadSummaryCard(
-        title: String,
-        subtitle: String,
-        progress: Double?,
-        progressLabel: String,
-        stateLabel: String,
-        showClear: Bool,
-        showCancel: Bool,
-        subtitleLineLimit: Int = 1,
-        onOpen: @escaping () -> Void,
-        onClear: @escaping () -> Void,
-        onCancel: @escaping () -> Void
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                Spacer()
-                Text(stateLabel)
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-            }
-
-            Text(subtitle)
-                .font(.system(size: 11))
-                .foregroundColor(.secondary)
-                .lineLimit(subtitleLineLimit)
-
-            ProgressView(value: progress)
-                .progressViewStyle(.linear)
-
-            HStack {
-                Text(progressLabel)
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-
-                Spacer()
-
-                if showCancel {
-                    Button("Cancel") {
-                        onCancel()
-                    }
-                    .font(.system(size: 10))
-                    .buttonStyle(.bordered)
-                }
-
-                if showClear {
-                    Button("Clear") {
-                        onClear()
-                    }
-                    .font(.system(size: 10))
-                    .buttonStyle(.bordered)
-                }
-            }
-        }
-        .padding(8)
-        .containerBackground(
-            colorScheme == .dark ? .ultraThickMaterial : .regularMaterial,
-            for: .window
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(Color.white.opacity(0.1))
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            onOpen()
-        }
-    }
+private enum PendingContainerWorkflow: String {
+    case updateAssistantStart
+    case gameAssetsDownload
 }
 
-// MARK: - Sidebar Button 
-struct SidebarButton: View {
-    let label: String
-    let systemImage: String
-    let isSelected: Bool
-    var disclosureExpanded: Bool? = nil
-    let action: () -> Void
-
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: systemImage)
-                    .frame(width: 20)
-                Text(label)
-                    .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
-                Spacer()
-                if let disclosureExpanded {
-                    Image(systemName: disclosureExpanded ? "chevron.down" : "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }
-            }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 10)
-            .contentShape(RoundedRectangle(cornerRadius: 8))
-            .background(RoundedRectangle(cornerRadius: 8).foregroundStyle(backgroundColor))
-            .animation(.easeInOut(duration: 0.15), value: isHovered)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            isHovered = hovering
-        }
-    }
-
-    private var backgroundColor: Color {
-        if isSelected {
-            return Color.accentColor.opacity(0.25)
-        } else if isHovered {
-            return Color.primary.opacity(0.08)
-        } else {
-            return Color.clear
-        }
-    }
-}
-
-// MARK: - Sidebar Section Enum
 enum SidebarSection: String, CaseIterable, Identifiable {
     case home
-    case legacyHome
+    case dashboard
     case patch
+    case updateAssistant
     case gameAssets
     case dataManagement
-    case updateAssistant
+    case releases
     case faq
     case settings
 
+    static let tabs: [SidebarSection] = [.home, .dashboard, .dataManagement]
+    static let storageKey = "startupSidebarSection"
+
     var id: String { rawValue }
 
-    var isAdvanced: Bool {
-        switch self {
-        case .home, .legacyHome, .dataManagement, .settings: false
-        default: true
-        }
+    var isAdvanced: Bool { self == .patch || self == .updateAssistant || self == .gameAssets }
+
+    var isStartupSelectable: Bool {
+        Self.tabs.contains(self)
     }
 
-    var symbol: String {
-        switch self {
-        case .home: "house.fill"
-        case .legacyHome: "person.2.fill"
-        case .patch: "wrench.and.screwdriver.fill"
-        case .gameAssets: "shippingbox.fill"
-        case .dataManagement: "externaldrive.fill"
-        case .updateAssistant: "arrow.triangle.2.circlepath"
-        case .faq: "questionmark.circle.fill"
-        case .settings: "gearshape.fill"
-        }
+    static func startupSection(from raw: String) -> SidebarSection {
+        guard let section = SidebarSection(rawValue: raw), section.isStartupSelectable else { return .home }
+        return section
     }
 
     var title: String {
         switch self {
         case .home:
+            return "Home"
+        case .dashboard:
             return "Dashboard"
-        case .legacyHome:
-            return "Credits"
-        case .patch:
-            return "Patch"
-        case .gameAssets:
-            return "Game Assets"
-        case .dataManagement:
-            return "Data Manager"
         case .updateAssistant:
             return "Update Assistant"
+        case .gameAssets:
+            return "Game Assets"
+        case .patch:
+            return "Patch"
+        case .dataManagement:
+            return "Data Manager"
+        case .releases:
+            return "Releases"
         case .faq:
             return "FAQ"
         case .settings:
             return "Settings"
         }
     }
+
+    var tabTitle: String {
+        switch self {
+        case .dataManagement:
+            return "Data"
+        default:
+            return title
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .home:
+            return "house.fill"
+        case .releases:
+            return "list.bullet.rectangle.portrait.fill"
+        case .dashboard:
+            return "square.stack.3d.up.fill"
+        case .updateAssistant:
+            return "arrow.triangle.2.circlepath"
+        case .gameAssets:
+            return "externaldrive.badge.plus"
+        case .patch:
+            return "wrench.and.screwdriver.fill"
+        case .dataManagement:
+            return "externaldrive.fill"
+        case .faq:
+            return "questionmark.circle.fill"
+        case .settings:
+            return "gearshape.fill"
+        }
+    }
+}
+
+private enum StartupSheet: String, Identifiable {
+    case prerelease
+    case unsupportedMacOS
+    case releaseNotes
+
+    var id: String { rawValue }
 }
 
 private struct UpdatePromptSheet: View {
@@ -1115,6 +988,81 @@ private struct UpdatePromptSheet: View {
             }
         }
         .padding(24)
-        .frame(width: 420)
+        .frame(minWidth: 420, idealWidth: 420, maxWidth: 420)
+    }
+}
+
+private struct StartupNoticeSheet: View {
+    let title: String
+    let message: String
+    let primaryTitle: String
+    let onDismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title)
+                .font(.title2)
+                .bold()
+
+            Text(message)
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
+
+            HStack {
+                Spacer()
+                Button(primaryTitle) {
+                    onDismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(minWidth: 430, idealWidth: 430, maxWidth: 430)
+    }
+}
+
+private struct ReleaseNotesPromptSheet: View {
+    let prompt: AppReleaseChecker.Prompt
+    @Binding var suppressValue: Bool
+    let openReleases: () -> Void
+    let installUpdate: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(prompt.title)
+                .font(.title2)
+                .bold()
+
+            Text(prompt.message)
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !prompt.notes.isEmpty {
+                ScrollView {
+                    Text(prompt.notes)
+                        .font(.callout)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 280)
+            }
+
+            Toggle("Do not show again for this version", isOn: $suppressValue)
+                .toggleStyle(.checkbox)
+
+            HStack {
+                Button("Open Release Notes", action: openReleases)
+                Spacer()
+                if prompt.isUpdate {
+                    Button("Update Now", action: installUpdate)
+                }
+                Button("Close", action: onDismiss)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(minWidth: 480, idealWidth: 520, maxWidth: 520)
     }
 }

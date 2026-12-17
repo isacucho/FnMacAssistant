@@ -23,6 +23,12 @@ struct V3Tweak: Decodable, Identifiable, Sendable, Equatable {
     let requiresSubstrate: Bool?
     let selectedByDefault: Bool?
     let deselectionWarning: String?
+    var rawDylib = false
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, description, version, revision, kind, downloadURL, sha256, authors
+        case requiresSubstrate, selectedByDefault, deselectionWarning
+    }
 
     var isSelectedByDefault: Bool {
         kind == .dylib && (essentialDeselectWarning != nil || selectedByDefault == true)
@@ -68,7 +74,7 @@ actor V3TweakCatalog {
             case .invalidManifest:
                 return "The tweak catalog could not be validated."
             case .invalidArtifact(let name):
-                return "The download for \(name) did not match the catalog."
+                return "The download for \(name) did not match its published checksum."
             case .invalidBundleLayout(let name):
                 return "The ZIP for \(name) must contain its declared files at the root or inside one folder."
             }
@@ -187,6 +193,13 @@ actor V3TweakCatalog {
     }
 
     private func unpack(_ data: Data, archive: URL, for tweak: V3Tweak) async throws -> [URL] {
+        if tweak.rawDylib {
+            let folder = archive.deletingLastPathComponent().appendingPathComponent("Files")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let output = folder.appendingPathComponent("\(tweak.id).dylib")
+            try data.write(to: output, options: .atomic)
+            return [output]
+        }
         // Original catalogs provided a single dylib directly.
         if tweak.version == nil, tweak.kind == .dylib {
             let output = archive.deletingLastPathComponent().appendingPathComponent(tweak.sha256.lowercased() + ".dylib")

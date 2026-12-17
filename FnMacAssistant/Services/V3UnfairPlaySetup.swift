@@ -23,6 +23,7 @@ enum V3UnfairPlaySetup {
     enum Failure: LocalizedError {
         case invalidApp
         case invalidExecutable
+        case notUnfairPlay
         case weatherAlreadyInstalled
         case weatherInstallFailed
         case authorizationCanceled
@@ -35,6 +36,8 @@ enum V3UnfairPlaySetup {
                 "Select a Mac App Store installation of an iPhone or iPad app."
             case .invalidExecutable:
                 "Select a readable, executable UnFairPlay binary."
+            case .notUnfairPlay:
+                "This file isn’t UnfairPlay. Select the unfairplay binary or use Download UnfairPlay."
             case .weatherAlreadyInstalled:
                 "Multiple copies of iOS Weather were found, or another copy appeared during setup. Keep one copy and try again."
             case .weatherInstallFailed:
@@ -106,7 +109,131 @@ enum V3UnfairPlaySetup {
               let digest = try? await V3ToolDownload().executableDigest(at: resolved, limit: .max) else {
             throw Failure.invalidExecutable
         }
+        try await validateExecutable(at: resolved)
+        guard (try? await V3ToolDownload().executableDigest(at: resolved, limit: .max)) == digest else {
+            throw Failure.invalidExecutable
+        }
         return Build(url: resolved, digest: digest)
+    }
+
+    nonisolated static func validateExecutable(at url: URL) async throws {
+        let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard resolved.isFileURL else { throw Failure.invalidExecutable }
+        var info = stat()
+        guard lstat(resolved.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              FileManager.default.isExecutableFile(atPath: resolved.path) else {
+            throw Failure.invalidExecutable
+        }
+        let bundled = resolved.deletingLastPathComponent().pathComponents.contains { component in
+            ["app", "appex", "framework"].contains((component as NSString).pathExtension.lowercased())
+                || ["payload", "wrapper"].contains(component.lowercased())
+        }
+        guard !bundled else { throw Failure.notUnfairPlay }
+
+        let version = try await probe(resolved, argument: "--version")
+        let firstLine = version.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty } ?? ""
+        guard firstLine.range(of: #"^unfairplay version v?\d+(\.\d+)*"#,
+                              options: [.regularExpression, .caseInsensitive]) != nil else {
+            throw Failure.notUnfairPlay
+        }
+
+        let help = try await probe(resolved, argument: "--help")
+        let commands = Set(help.split(whereSeparator: \.isNewline).compactMap { line -> String? in
+            guard line.first?.isWhitespace == true else { return nil }
+            return line.split(whereSeparator: \.isWhitespace).first.map { $0.lowercased() }
+        })
+        guard commands.isSuperset(of: ["decrypt", "setup"]) else { throw Failure.notUnfairPlay }
+    }
+
+    nonisolated private static func probe(_ executable: URL, argument: String) async throws -> String {
+        let files = FileManager.default
+        let directory = files.temporaryDirectory.appendingPathComponent("UnfairPlayCheck-\(UUID().uuidString)",
+                                                                         isDirectory: true)
+        try files.createDirectory(at: directory, withIntermediateDirectories: false,
+                                  attributes: [.posixPermissions: 0o700])
+        defer { try? files.removeItem(at: directory) }
+
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = [argument]
+        process.currentDirectoryURL = directory
+        process.environment = [
+            "HOME": files.homeDirectoryForCurrentUser.path,
+            "PATH": "/usr/bin:/bin",
+            "TMPDIR": directory.path,
+            "LC_ALL": "C"
+        ]
+        process.standardInput = FileHandle.nullDevice
+        let output = BoundedOutput(limit: 8 * 1024)
+        process.standardOutput = output.pipe
+        process.standardError = output.pipe
+        do {
+            try process.run()
+        } catch {
+            output.close()
+            throw Failure.notUnfairPlay
+        }
+        output.start()
+        defer {
+            if process.isRunning {
+                kill(process.processIdentifier, SIGKILL)
+                process.waitUntilExit()
+            }
+            output.close()
+        }
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
+        while process.isRunning {
+            try Task.checkCancellation()
+            guard clock.now < deadline else { throw Failure.notUnfairPlay }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        guard process.terminationReason == .exit, process.terminationStatus == 0 else {
+            throw Failure.notUnfairPlay
+        }
+        return String(decoding: output.finish(waitingUpTo: .seconds(1)), as: UTF8.self)
+    }
+
+    nonisolated private final class BoundedOutput: @unchecked Sendable {
+        let pipe = Pipe()
+        private let limit: Int
+        private let lock = NSLock()
+        private let done = DispatchSemaphore(value: 0)
+        private var buffer = Data()
+
+        init(limit: Int) {
+            self.limit = limit
+        }
+
+        func start() {
+            try? pipe.fileHandleForWriting.close()
+            let reader = pipe.fileHandleForReading
+            DispatchQueue.global(qos: .utility).async { [self] in
+                while true {
+                    let chunk = reader.availableData
+                    if chunk.isEmpty { break }
+                    lock.lock()
+                    let room = max(0, limit - buffer.count)
+                    if room > 0 { buffer.append(chunk.prefix(room)) }
+                    lock.unlock()
+                }
+                try? reader.close()
+                done.signal()
+            }
+        }
+
+        func finish(waitingUpTo timeout: DispatchTimeInterval) -> Data {
+            _ = done.wait(timeout: .now() + timeout)
+            lock.lock()
+            defer { lock.unlock() }
+            return buffer
+        }
+
+        func close() {
+            try? pipe.fileHandleForWriting.close()
+        }
     }
 
     static func downloadWeather(using ipaTool: URL, installing: () -> Void) async throws -> InstalledApp {
@@ -241,5 +368,91 @@ enum V3UnfairPlaySetup {
             throw Failure.setupFailed
         }
         return result
+    }
+}
+
+enum V3UnfairPlayReadiness {
+    private struct Doctor: Decodable {
+        struct Host: Decodable {
+            struct Support: Decodable {
+                let status: String?
+                let endToEndDecryption: Bool?
+
+                enum CodingKeys: String, CodingKey {
+                    case status
+                    case endToEndDecryption = "end_to_end_decryption"
+                }
+            }
+
+            let productVersion: String?
+            let buildVersion: String?
+            let enrollmentSupport: Support?
+
+            enum CodingKeys: String, CodingKey {
+                case productVersion = "product_version"
+                case buildVersion = "build_version"
+                case enrollmentSupport = "enrollment_support"
+            }
+        }
+
+        let schema: String?
+        let host: Host?
+    }
+
+    enum Enrollment: Sendable {
+        case found, missing, unknown
+    }
+
+    nonisolated static var modelDirectory: URL {
+        if let custom = ProcessInfo.processInfo.environment["UNFAIRPLAY_MODEL_DIR"], custom.hasPrefix("/") {
+            return URL(fileURLWithPath: custom, isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appending(path: "Library/Application Support/unfairplay/models", directoryHint: .isDirectory)
+    }
+
+    nonisolated static func savedEnrollment() -> Enrollment {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
+        do {
+            let entries = try FileManager.default.contentsOfDirectory(
+                at: modelDirectory, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
+            let models = entries.filter { entry in
+                guard entry.pathExtension.lowercased() == "bin",
+                      let values = try? entry.resourceValues(forKeys: Set(keys)) else { return false }
+                return values.isRegularFile == true && values.isSymbolicLink == false
+            }
+            return models.isEmpty ? .missing : .found
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return .missing
+        } catch {
+            return .unknown
+        }
+    }
+
+    static func hostNote(_ tool: URL, in directory: URL) async -> String? {
+        guard let data = try? await V3IPAExport.runData(tool, name: "UnfairPlay doctor", arguments: ["doctor"],
+                                                        in: directory, captureLimit: 256 * 1024,
+                                                        timeout: .seconds(20)),
+              let doctor = try? JSONDecoder().decode(Doctor.self, from: data),
+              doctor.schema?.hasPrefix("unfairplay-doctor") == true,
+              let host = doctor.host, let support = host.enrollmentSupport else { return nil }
+        let status = support.status ?? ""
+        let validated = support.endToEndDecryption ?? true
+        guard !validated || ["unsupported", "validation-required"].contains(where: { status.contains($0) }) else {
+            return nil
+        }
+        let version = [host.productVersion, host.buildVersion.map { "(\($0))" }]
+            .compactMap { $0 }.joined(separator: " ")
+        let system = version.isEmpty ? "this macOS build" : "macOS \(version)"
+        let label = status.isEmpty ? "not validated" : status
+        return "UnfairPlay reports \(system) as “\(label)”: end-to-end decryption isn’t validated on this build, so enrollment or decryption may fail until UnfairPlay supports it."
+    }
+
+    static func requireEnrollment(_ tool: URL, in directory: URL) async throws {
+        guard savedEnrollment() == .missing else { return }
+        ToolConsole.log("UnfairPlay", "No saved enrollment model in UnfairPlay’s models folder", failed: true)
+        let note = await hostNote(tool, in: directory)
+        if let note { ToolConsole.log("UnfairPlay", note, failed: true) }
+        throw V3IPAExport.Failure.notEnrolled(hostNote: note)
     }
 }

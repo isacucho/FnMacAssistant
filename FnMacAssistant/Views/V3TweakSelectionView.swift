@@ -26,10 +26,10 @@ final class V3TweakSelection: ObservableObject {
         let additions = urls.map { LocalDylib(url: $0.standardizedFileURL, isSelected: true) }
         let names = Set(additions.map(\.id))
         guard names.count == additions.count else {
-            throw OptionalDylibs.fail("Choose only one custom dylib for each filename.")
+            throw V3OptionalDylibs.fail("Choose only one custom dylib for each filename.")
         }
         for entry in additions {
-            try OptionalDylibs.validate(OptionalDylibs.read(entry.url).data)
+            try V3OptionalDylibs.validate(V3OptionalDylibs.read(entry.url).data)
         }
         let updated = localDylibs.filter { !names.contains($0.id) } + additions
         try saveLocalDylibs(updated)
@@ -54,6 +54,7 @@ final class V3TweakSelection: ObservableObject {
 
     @Published private(set) var tweaks: [V3Tweak] = []
     @Published private(set) var selected = Set<String>()
+    private(set) var isUsingCachedCatalogue = false
     @Published private(set) var status: String?
     private var overrides: [String: Bool] = [:]
     private var overridesKey: String?
@@ -62,7 +63,7 @@ final class V3TweakSelection: ObservableObject {
     private var catalog: V3TweakCatalog?
     private var pending = [String: Task<Void, Never>]()
 
-    func refresh() async {
+    func refresh(prefetchArtifacts: Bool = true) async {
         guard !Task.isCancelled else { return }
         pending.values.forEach { $0.cancel() }
         pending.removeAll()
@@ -86,12 +87,15 @@ final class V3TweakSelection: ObservableObject {
                 overrides[$0.preferenceID] ?? (legacyPreferences[$0.id] != false &&
                     $0.isSelectedByDefault)
             }.map(\.id))
+            isUsingCachedCatalogue = snapshot.isCached
             status = snapshot.isCached ? "Showing the last saved catalog." : nil
             if tweaks.isEmpty {
                 status = snapshot.isCached ? "The saved catalog is empty." : "The catalog is empty."
             }
-            for tweak in tweaks where selected.contains(tweak.id) {
-                prefetch(tweak)
+            if prefetchArtifacts {
+                for tweak in tweaks where selected.contains(tweak.id) {
+                    prefetch(tweak)
+                }
             }
         } catch is CancellationError {
         } catch {
@@ -222,8 +226,11 @@ struct V3TweakSelectionView: View {
                     Image(systemName: "doc.badge.gearshape")
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    Text(entry.name).font(.subheadline.weight(.semibold))
-                    Spacer()
+                    Text(entry.name)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 8)
                     Toggle(isOn: Binding(
                         get: { entry.isSelected },
                         set: { enabled in
@@ -300,7 +307,9 @@ struct V3TweakSelectionView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(tweak.name).font(.subheadline.weight(.semibold))
+                    Text(tweak.name)
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
                     if let description = tweak.description?.trimmingCharacters(in: .whitespacesAndNewlines),
                        !description.isEmpty {
                         descriptionButton(for: tweak, description: description)
@@ -310,6 +319,7 @@ struct V3TweakSelectionView: View {
                     Text(authors.formatted(.list(type: .and)))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 12)
@@ -317,6 +327,7 @@ struct V3TweakSelectionView: View {
                 Text(tweak.version ?? tweak.revision ?? "").font(.caption.monospacedDigit())
                 Text(kind).font(.caption2).foregroundStyle(.secondary)
             }
+            .fixedSize()
             Toggle(isOn: Binding(
                 get: { model.selected.contains(tweak.id) },
                 set: { enabled in

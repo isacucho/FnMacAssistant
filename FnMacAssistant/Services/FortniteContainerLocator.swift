@@ -243,6 +243,30 @@ FnMacAssistant couldn't access Fortnite's container.
         }, needsFolderAccess: needsFolderAccess)
     }
 
+    nonisolated static func containerRoleLabel(for path: String) -> String {
+        let container = URL(fileURLWithPath: path, isDirectory: true)
+        let metadata = container.appendingPathComponent(".com.apple.containermanagerd.metadata.plist")
+        let owner = (try? Data(contentsOf: metadata))
+            .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) }
+            .flatMap { ($0 as? [String: Any])?["MCMMetadataIdentifier"] as? String }
+        let identifier = owner ?? container.lastPathComponent
+        let parts = identifier.lowercased().split(separator: ".")
+        let isExtension = (isFortniteIdentifier(identifier) || containsFortniteBundleID(identifier))
+            && (parts.last == "notifservice" || parts.last == "backgroundinstaller")
+        if isExtension || (try? hasSideloadedExtensionAlias(in: container)) == true {
+            return "Secondary container"
+        }
+        let gameData = container.appendingPathComponent("Data/Documents/FortniteGame", isDirectory: true)
+        if (try? isRealDirectory(gameData)) == true {
+            return "Primary container"
+        }
+        return "Fortnite container"
+    }
+
+    nonisolated static func canDeleteDetectedContainer(_ path: String) -> Bool {
+        (try? isFortniteContainer(URL(fileURLWithPath: path), allowDataFallback: false)) == true
+    }
+
     nonisolated static func isFortniteContainer(
         _ entry: URL, in folder: URL = containersFolder, allowDataFallback: Bool = true
     ) throws -> Bool {

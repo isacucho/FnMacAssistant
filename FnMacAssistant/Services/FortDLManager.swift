@@ -9,6 +9,8 @@ import Foundation
 import Combine
 import SwiftUI
 import AppKit
+import CryptoKit
+import Darwin
 
 @MainActor
 final class FortDLManager: ObservableObject {
@@ -30,7 +32,24 @@ final class FortDLManager: ObservableObject {
     }
 
     // MARK: - State
-    
+
+    @Published private(set) var helperInstalled = false
+    @Published private(set) var isDownloadingHelper = false
+    @Published private(set) var helperError: String?
+    @Published private(set) var helperStatus: String?
+    @Published private(set) var helperVersion: String?
+    @Published private(set) var isListingLayers = false
+
+    static let upstreamURL = URL(string: "https://github.com/isacucho/fort-dl")!
+    private static let releaseURL = URL(string: "https://api.github.com/repos/isacucho/fort-dl/releases/latest")!
+    private static let helperVersionKey = "fortdlHelperVersion"
+    private let executableURL = V3Sideloading.toolsDirectory.appendingPathComponent("fort-dl", isDirectory: false)
+
+    var canManageHelper: Bool {
+        helperInstalled && !isDownloadingHelper && !isListingLayers && !isDownloading && !isInstalling
+            && activeProcess == nil && autoResumeTimer == nil
+    }
+
     @Published var isDownloading = false
     @Published var downloadedBytes: UInt64 = 0
     @Published var totalBytes: UInt64 = 0
@@ -49,10 +68,10 @@ final class FortDLManager: ObservableObject {
     @Published var showAssets = false
     @Published var showConsole = false
     @Published var downloadAllAssets = false
-    
+
     @Published var isInstalling = false
     @Published var isDone = false
-    
+
     private var activeProcess: Process?
     private var didNotifyForCurrentDownload = false
     private var wasCancelled = false
@@ -87,6 +106,8 @@ final class FortDLManager: ObservableObject {
     private var fortniteCloseAlertSheetPresented = false
 
     private init() {
+        helperInstalled = FileManager.default.isExecutableFile(atPath: executableURL.path)
+        if helperInstalled { helperVersion = UserDefaults.standard.string(forKey: Self.helperVersionKey) }
         manualManifestID = storedManualManifestID
 
         $manualManifestID
@@ -98,7 +119,7 @@ final class FortDLManager: ObservableObject {
             }
             .store(in: &cancellables)
     }
-    
+
     var downloadProgress: Double {
         if isDone { return 1 }
         guard totalBytes > 0 else { return 0 }
@@ -116,8 +137,8 @@ final class FortDLManager: ObservableObject {
         )
         return "\(downloaded) / \(total)"
     }
-    
-    
+
+
 
     var downloadedSizeLabel: String {
         ByteCountFormatter.string(
@@ -162,13 +183,13 @@ final class FortDLManager: ObservableObject {
     // MARK: - Fetch layers / assets
 
     func fetchAvailableLayers() {
+        guard helperInstalled, !isDownloadingHelper, !isListingLayers, !isDownloading, !isInstalling else { return }
         guard let manifestID else { return }
 
         resetSelections()
         logOutput = ""
 
         let process = Process()
-        let executableURL = fortDLURL()
         process.executableURL = executableURL
         clearFortDLCache()
 
@@ -191,18 +212,25 @@ final class FortDLManager: ObservableObject {
             let output = String(decoding: data, as: UTF8.self)
 
             Task { @MainActor in
+                self.isListingLayers = false
                 self.logOutput = commandLine + "\n" + output
                 self.detectKnownErrors(in: output)
                 self.parseOutput(output)
             }
         }
 
-        try? process.runLogged("fort-dl", "List assets")
+        do {
+            try process.runLogged("fort-dl", "List assets")
+            isListingLayers = true
+        } catch {
+            log(error.localizedDescription)
+        }
     }
 
     // MARK: - Download
 
     func download() {
+        guard helperInstalled, !isDownloadingHelper, !isListingLayers else { return }
         guard let manifestID,
               let container = FortniteContainerLocator.shared.getContainerPath()
         else { return }
@@ -218,7 +246,7 @@ final class FortDLManager: ObservableObject {
         if useDownloadOnly {
             args.append("--download-only")
         }
-        
+
         args += ["-c", fortDLCacheURL.path]
 
         if downloadAllAssets {
@@ -244,7 +272,7 @@ final class FortDLManager: ObservableObject {
         currentDownloadLogBaseline = logOutput.count
         wasCancelled = false
         dismissFortniteClosePrompt(returnCode: .abort)
-        
+
         clearFortDLCache()
         lastDownloadArguments = args
         runFortDL(arguments: args)
@@ -324,7 +352,6 @@ final class FortDLManager: ObservableObject {
     private func runFortDL(arguments: [String]) {
         let process = Process()
         activeProcess = process
-        let executableURL = fortDLURL()
         process.executableURL = executableURL
         process.arguments = arguments
         log("Running command: \(formattedCommand(executable: executableURL.path, arguments: arguments))")
@@ -358,7 +385,12 @@ final class FortDLManager: ObservableObject {
             }
         }
 
-        try? process.runLogged("fort-dl", "Download assets")
+        do {
+            try process.runLogged("fort-dl", "Download assets")
+        } catch {
+            cancelDownload()
+            log(error.localizedDescription)
+        }
     }
 
     private func formattedCommand(executable: String, arguments: [String]) -> String {
@@ -375,9 +407,133 @@ final class FortDLManager: ObservableObject {
         return "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
-    private func fortDLURL() -> URL {
-        Bundle.main.bundleURL
-            .appendingPathComponent("Contents/MacOS/fort-dl")
+    private struct Release: Decodable {
+        struct Asset: Decodable {
+            let name: String
+            let size: Int
+            let digest: String?
+            let browserDownloadURL: URL
+
+            private enum CodingKeys: String, CodingKey {
+                case name, size, digest
+                case browserDownloadURL = "browser_download_url"
+            }
+
+            var isReleaseBinary: Bool {
+                name == "fort-dl"
+                    && browserDownloadURL.scheme == "https"
+                    && browserDownloadURL.host == "github.com"
+                    && browserDownloadURL.path.hasPrefix("/isacucho/fort-dl/releases/download/")
+                    && browserDownloadURL.lastPathComponent == name
+                    && digest?.hasPrefix("sha256:") == true
+                    && (1...32 * 1024 * 1024).contains(size)
+            }
+        }
+
+        let tag: String
+        let assets: [Asset]
+
+        private enum CodingKeys: String, CodingKey {
+            case tag = "tag_name"
+            case assets
+        }
+    }
+
+    private enum HelperError: LocalizedError {
+        case releaseUnavailable, downloadFailed, invalidBinary
+
+        var errorDescription: String? {
+            switch self {
+            case .releaseUnavailable:
+                return "The upstream fort-dl project has no verified Apple Silicon binary available yet."
+            case .downloadFailed:
+                return "Couldn’t download fort-dl from GitHub. Try again later."
+            case .invalidBinary:
+                return "The downloaded fort-dl binary did not pass verification."
+            }
+        }
+    }
+
+    func downloadHelper() async {
+        guard helperInstalled ? canManageHelper : !isDownloadingHelper else { return }
+        let isUpdate = helperInstalled
+        isDownloadingHelper = true
+        helperError = nil
+        helperStatus = nil
+        defer { isDownloadingHelper = false }
+
+        do {
+            let (metadata, response) = try await URLSession.shared.data(from: Self.releaseURL)
+            let status = (response as? HTTPURLResponse)?.statusCode
+            if status == 404 { throw HelperError.releaseUnavailable }
+            guard status == 200 else { throw HelperError.downloadFailed }
+            let release = try JSONDecoder().decode(Release.self, from: metadata)
+            guard let asset = release.assets.first(where: \.isReleaseBinary), let expectedDigest = asset.digest?.lowercased() else {
+                throw HelperError.releaseUnavailable
+            }
+            if isUpdate,
+               (try? executableURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) == asset.size,
+               let installed = try? Data(contentsOf: executableURL, options: [.mappedIfSafe]),
+               Self.digest(installed) == expectedDigest {
+                recordHelperVersion(release.tag)
+                helperStatus = "fort-dl is up to date."
+                return
+            }
+            let (file, downloadResponse) = try await URLSession.shared.download(from: asset.browserDownloadURL)
+            let files = FileManager.default
+            defer { try? files.removeItem(at: file) }
+            guard (downloadResponse as? HTTPURLResponse)?.statusCode == 200 else { throw HelperError.downloadFailed }
+            guard try file.resourceValues(forKeys: [.fileSizeKey]).fileSize == asset.size else {
+                throw HelperError.invalidBinary
+            }
+            let bytes = try Data(contentsOf: file, options: [.mappedIfSafe])
+            let arm64MachO: [UInt8] = [0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0x00, 0x00, 0x01]
+            guard Self.digest(bytes) == expectedDigest,
+                  bytes.starts(with: arm64MachO) else {
+                throw HelperError.invalidBinary
+            }
+            try Task.checkCancellation()
+            let directory = executableURL.deletingLastPathComponent()
+            try files.createDirectory(at: directory, withIntermediateDirectories: true)
+            let staged = directory.appendingPathComponent(".fort-dl-" + UUID().uuidString)
+            defer { try? files.removeItem(at: staged) }
+            try files.copyItem(at: file, to: staged)
+            try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: staged.path)
+            guard rename(staged.path, executableURL.path) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            helperInstalled = true
+            recordHelperVersion(release.tag)
+            if isUpdate { helperStatus = "Updated fort-dl to \(release.tag)." }
+        } catch is CancellationError {
+        } catch {
+            helperError = error.localizedDescription
+        }
+    }
+
+    private static func digest(_ data: Data) -> String {
+        "sha256:" + SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func recordHelperVersion(_ version: String) {
+        helperVersion = version
+        UserDefaults.standard.set(version, forKey: Self.helperVersionKey)
+    }
+
+    func removeHelper() {
+        guard canManageHelper else { return }
+        do {
+            try FileManager.default.trashItem(at: executableURL, resultingItemURL: nil)
+            helperInstalled = false
+            helperVersion = nil
+            UserDefaults.standard.removeObject(forKey: Self.helperVersionKey)
+            helperStatus = nil
+            helperError = nil
+            layers = []
+            resetSelections()
+        } catch {
+            helperError = error.localizedDescription
+        }
     }
 
     private func log(_ str: String) {
@@ -603,8 +759,8 @@ final class FortDLManager: ObservableObject {
             fortniteClosePromptTerminationObserver = nil
         }
     }
-    
-    
+
+
 
     var selectedDownloadSizeLabel: String {
         if downloadAllAssets {

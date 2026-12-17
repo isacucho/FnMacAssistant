@@ -9,12 +9,12 @@ nonisolated struct DirectInstallError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-nonisolated struct CommandResult {
+nonisolated struct V3CommandResult {
     let status: Int32
     let log: String
 }
 
-// Compatibility preparation and transactional placement adapted from FnMacInstaller.
+// V3Compatibility preparation and transactional placement adapted from FnMacInstaller.
 nonisolated enum V3DirectInstall {
     static let fm = FileManager.default
     static let destination = URL(fileURLWithPath: "/Applications/Fortnite.app", isDirectory: true)
@@ -45,7 +45,7 @@ nonisolated enum V3DirectInstall {
         ipa: URL, dylibs: [URL], patches: BinaryPatches = .init(), substrate: [String: Data]? = nil,
         status: @escaping @MainActor (String, Double) -> Void
     ) async throws {
-        let replacement = try InstallTransaction.existing(at: destination, allowExternal: true)
+        let replacement = try V3InstallTransaction.existing(at: destination, allowExternal: true)
         if replacement != nil {
             let alert = NSAlert()
             alert.messageText = "Replace Fortnite.app?"
@@ -56,7 +56,7 @@ nonisolated enum V3DirectInstall {
         }
 
         let worker = Task.detached(priority: .userInitiated) {
-            try await extract(ipa, replacement: replacement, optionalDylibs: dylibs.map(OptionalDylibs.read), patches: patches, substrate: substrate) { message, progress in
+            try await extract(ipa, replacement: replacement, optionalDylibs: dylibs.map(V3OptionalDylibs.read), patches: patches, substrate: substrate) { message, progress in
                 DispatchQueue.main.sync { status(message, progress) }
                 ToolConsole.log("Direct Install", message)
             }
@@ -78,7 +78,7 @@ nonisolated enum V3DirectInstall {
         dylibs: [URL], patches: BinaryPatches, substrate: [String: Data]? = nil,
         status: @escaping @MainActor (String, Double) -> Void
     ) async throws {
-        guard let identity = try InstallTransaction.existing(at: destination),
+        guard let identity = try V3InstallTransaction.existing(at: destination),
               installedScripts() != nil else {
             throw DirectInstallError(message: "The Direct Install changed. Check your tweak selections and try again.")
         }
@@ -86,7 +86,7 @@ nonisolated enum V3DirectInstall {
             message: "Fortnite is currently running. Close Fortnite to continue."
         ) else { throw CancellationError() }
         let worker = Task.detached(priority: .userInitiated) {
-            try await updateInstalledTweaks(dylibs.map(OptionalDylibs.read), patches: patches, substrate: substrate, approved: identity) { message, progress in
+            try await updateInstalledTweaks(dylibs.map(V3OptionalDylibs.read), patches: patches, substrate: substrate, approved: identity) { message, progress in
                 DispatchQueue.main.sync { status(message, progress) }
                 ToolConsole.log("Direct Install", message)
             }
@@ -99,9 +99,9 @@ nonisolated enum V3DirectInstall {
     }
 
     private static func updateInstalledTweaks(
-        _ dylibs: [OptionalDylib], patches: BinaryPatches, substrate: [String: Data]?, approved: InstallIdentity, progress: (String, Double) -> Void
+        _ dylibs: [V3OptionalDylib], patches: BinaryPatches, substrate: [String: Data]?, approved: V3InstallIdentity, progress: (String, Double) -> Void
     ) async throws {
-        try OptionalDylibs.validateSelection(dylibs)
+        try V3OptionalDylibs.validateSelection(dylibs)
         let scratch = destination.deletingLastPathComponent()
             .appendingPathComponent(".FnMacTweaks-\(UUID().uuidString).noindex", isDirectory: true)
         try fm.createDirectory(at: scratch, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -118,7 +118,7 @@ nonisolated enum V3DirectInstall {
         let staged = scratch.appendingPathComponent("Fortnite.app", isDirectory: true)
         try stageBundleForTweakUpdate(from: destination, to: staged)
         try Task.checkCancellation()
-        guard try InstallTransaction.entry(destination) == approved,
+        guard try V3InstallTransaction.entry(destination) == approved,
               let info = installationInfo(in: staged),
               let executable = info["CFBundleExecutable"] as? String,
               !executable.isEmpty, executable != ".", executable != "..", !executable.contains("/") else {
@@ -129,19 +129,19 @@ nonisolated enum V3DirectInstall {
 
         progress("Replacing and linking selected tweaks…", 0.34)
         let binary = staged.appendingPathComponent(executable)
-        let folder = staged.appendingPathComponent(OptionalDylibs.relativeFolder, isDirectory: true)
+        let folder = staged.appendingPathComponent(V3OptionalDylibs.relativeFolder, isDirectory: true)
         let binaryValues = try binary.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         guard binaryValues.isRegularFile == true, binaryValues.isSymbolicLink == false,
-              try InstallTransaction.entry(staged.appendingPathComponent("Frameworks", isDirectory: true)) != nil else {
+              try V3InstallTransaction.entry(staged.appendingPathComponent("Frameworks", isDirectory: true)) != nil else {
             throw DirectInstallError(message: "The installed game has an unexpected executable or Frameworks folder.")
         }
-        let hasManagedFolder = try InstallTransaction.entry(folder) != nil
+        let hasManagedFolder = try V3InstallTransaction.entry(folder) != nil
         let oldNames: [String]
         if hasManagedFolder {
             let entries = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey])
             oldNames = try entries.compactMap { item in
                 if item.lastPathComponent == substrateFrameworkName {
-                    guard try InstallTransaction.entry(item) != nil else {
+                    guard try V3InstallTransaction.entry(item) != nil else {
                         throw DirectInstallError(message: "The managed Substrate framework is invalid.")
                     }
                     return nil
@@ -151,7 +151,7 @@ nonisolated enum V3DirectInstall {
                       item.pathExtension.lowercased() == "dylib" else {
                     throw DirectInstallError(message: "The managed tweak folder contains unexpected files.")
                 }
-                return AdapterLoader.optionalPrefix + item.lastPathComponent
+                return V3AdapterLoader.optionalPrefix + item.lastPathComponent
             }
         } else {
             oldNames = []
@@ -161,7 +161,7 @@ nonisolated enum V3DirectInstall {
         if !previousScripts.isEmpty {
             try restoreCleanBinary(info: info, app: staged, installed: binary, to: cleanBinary)
         }
-        try AdapterLoader.removeOptionalLinks(from: binary, names: Set(oldNames))
+        try V3AdapterLoader.removeOptionalLinks(from: binary, names: Set(oldNames))
         if previousScripts != patches.receipt {
             if previousScripts.isEmpty {
                 try stageBundleForTweakUpdate(from: binary, to: cleanBinary)
@@ -172,28 +172,28 @@ nonisolated enum V3DirectInstall {
         let undo = try prepareUndoReceipt(patches.receipt, clean: cleanBinary, app: staged)
         defer { discardUncommittedUndo(undo) }
         if hasManagedFolder { try fm.removeItem(at: folder) }
-        let optional = try OptionalDylibs.install(dylibs, into: staged)
+        let optional = try V3OptionalDylibs.install(dylibs, into: staged)
         if let substrate { try installSubstrate(substrate, into: staged, log: log) }
-        try AdapterLoader.link(binary, additionalPaths: optional.paths)
+        try V3AdapterLoader.link(binary, additionalPaths: optional.paths)
 
         progress("Signing the updated tweaks…", 0.62)
         for dylib in dylibs {
             let file = folder.appendingPathComponent(dylib.name)
-            _ = try Compatibility.retarget(file, usesBundledSubstrate: substrate != nil)
+            _ = try V3Compatibility.retarget(file, usesBundledSubstrate: substrate != nil)
             let result = try command("/usr/bin/codesign", ["--force", "--sign", "-", "--timestamp=none", file.path], log: log)
             guard result.status == 0 else { throw DirectInstallError(message: "Could not sign \(dylib.name). " + result.log) }
         }
         try updateFrameAdapter(in: staged, scratch: scratch, log: log)
         try migrateInstallReport(from: staged)
         let legacyNotices = staged.appendingPathComponent("FnMacAssistantThirdPartyNotices", isDirectory: true)
-        if try InstallTransaction.entry(legacyNotices) != nil { try fm.removeItem(at: legacyNotices) }
-        try Compatibility.signMainBundle(staged, scratch: scratch)
+        if try V3InstallTransaction.entry(legacyNotices) != nil { try fm.removeItem(at: legacyNotices) }
+        try V3Compatibility.signMainBundle(staged, scratch: scratch)
         try verify(staged)
         try saveUndo(undo, clean: cleanBinary, signed: binary)
         try Task.checkCancellation()
 
         progress("Installing the updated tweaks…", 0.95)
-        try InstallTransaction.commit(staged, to: destination, approved: approved) { try verify($0, cancellable: false) }
+        try V3InstallTransaction.commit(staged, to: destination, approved: approved) { try verify($0, cancellable: false) }
         removePreviousUndo(from: info)
         LSRegisterURL(destination as CFURL, true)
         progress("Tweaks updated.", 1)
@@ -255,7 +255,7 @@ nonisolated enum V3DirectInstall {
     }
 
     static func installSubstrate(_ files: [String: Data], into app: URL, log: URL) throws {
-        let folder = app.appendingPathComponent(OptionalDylibs.relativeFolder, isDirectory: true)
+        let folder = app.appendingPathComponent(V3OptionalDylibs.relativeFolder, isDirectory: true)
             .appendingPathComponent(substrateFrameworkName, isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: false)
         for name in ["CydiaSubstrate", "Info.plist"] {
@@ -271,7 +271,7 @@ nonisolated enum V3DirectInstall {
         info["CFBundleSupportedPlatforms"] = ["MacOSX"]
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: infoURL, options: .atomic)
-        _ = try Compatibility.retarget(folder.appendingPathComponent("CydiaSubstrate"))
+        _ = try V3Compatibility.retarget(folder.appendingPathComponent("CydiaSubstrate"))
         let signed = try command("/usr/bin/codesign", ["--force", "--sign", "-", "--timestamp=none", folder.path], log: log)
         guard signed.status == 0 else {
             throw DirectInstallError(message: "Could not sign the Substrate framework. " + signed.log)
@@ -425,10 +425,10 @@ nonisolated enum V3DirectInstall {
             throw DirectInstallError(message: "The binary patch did not produce a regular executable.")
         }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        guard try AdapterLoader.word(data, 12) == 2 else {
+        guard try V3AdapterLoader.word(data, 12) == 2 else {
             throw DirectInstallError(message: "The binary patch did not produce a Mach-O executable.")
         }
-        return try AdapterLoader.dependencies(AdapterLoader.commands(data))
+        return try V3AdapterLoader.dependencies(V3AdapterLoader.commands(data))
     }
 
     static func stageBundleForTweakUpdate(from source: URL, to destination: URL) throws {
@@ -469,7 +469,7 @@ nonisolated enum V3DirectInstall {
         if let enumerationError { throw enumerationError }
     }
 
-    static func command(_ executable: String, _ arguments: [String], log: URL, cancellable: Bool = true) throws -> CommandResult {
+    static func command(_ executable: String, _ arguments: [String], log: URL, cancellable: Bool = true) throws -> V3CommandResult {
         try Data().write(to: log)
         let logHandle = try FileHandle(forWritingTo: log)
         defer { try? logHandle.close() }
@@ -491,7 +491,7 @@ nonisolated enum V3DirectInstall {
         let bytes = try reader.read(upToCount: 4096) ?? Data()
         let output = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         ToolConsole.output("Direct Install", output)
-        return CommandResult(status: task.terminationStatus, log: output)
+        return V3CommandResult(status: task.terminationStatus, log: output)
     }
 
     static func preserveQuarantine(from source: URL, to app: URL) throws {
@@ -508,12 +508,12 @@ nonisolated enum V3DirectInstall {
     }
 
     private static func extract(
-        _ input: URL, replacement: InstallIdentity?, optionalDylibs: [OptionalDylib], patches: BinaryPatches, substrate: [String: Data]?,
+        _ input: URL, replacement: V3InstallIdentity?, optionalDylibs: [V3OptionalDylib], patches: BinaryPatches, substrate: [String: Data]?,
         progress: (String, Double) -> Void
     ) async throws {
         let replacedInfo = replacement == nil ? nil : installationInfo(in: destination)
         let out = destination.deletingLastPathComponent()
-        try OptionalDylibs.validateSelection(optionalDylibs)
+        try V3OptionalDylibs.validateSelection(optionalDylibs)
         guard input.isFileURL, input.pathExtension.lowercased() == "ipa",
               try input.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
             throw DirectInstallError(message: "Choose a local .ipa file.")
@@ -604,24 +604,24 @@ nonisolated enum V3DirectInstall {
 
         progress("Checking the tested IPA list…", 0.35)
         let resources = try expandResources(in: scratch)
-        let registryStatus = SupportedBuilds.refresh(resources: resources)
+        let registryStatus = V3SupportedBuilds.refresh(resources: resources)
         ToolConsole.log("Direct Install", registryStatus)
         try Task.checkCancellation()
-        let validation = try Compatibility.patchKnownBuild(bundle)
-        let report = try Compatibility.prepare(bundle, scratch: scratch, resources: resources,
+        let validation = try V3Compatibility.patchKnownBuild(bundle)
+        let report = try V3Compatibility.prepare(bundle, scratch: scratch, resources: resources,
                                   validation: validation, optionalDylibs: optionalDylibs, substrate: substrate, progress: progress)
         let cleanBinary = scratch.appendingPathComponent("CleanExecutable")
         var undo: UndoReceipt?
         defer { discardUncommittedUndo(undo) }
         if !patches.scripts.isEmpty {
             progress("Applying binary patches to Fortnite…", 0.79)
-            let links = optionalDylibs.map { AdapterLoader.optionalPrefix + $0.name }
-            try AdapterLoader.removeOptionalLinks(from: executableURL, names: Set(links))
+            let links = optionalDylibs.map { V3AdapterLoader.optionalPrefix + $0.name }
+            try V3AdapterLoader.removeOptionalLinks(from: executableURL, names: Set(links))
             try stageBundleForTweakUpdate(from: executableURL, to: cleanBinary)
             try await applyBinaryPatches(patches, baseline: cleanBinary, binary: executableURL, scratch: scratch)
             undo = try prepareUndoReceipt(patches.receipt, clean: cleanBinary, app: bundle)
-            try AdapterLoader.link(executableURL, additionalPaths: links)
-            try Compatibility.signMainBundle(bundle, scratch: scratch)
+            try V3AdapterLoader.link(executableURL, additionalPaths: links)
+            try V3Compatibility.signMainBundle(bundle, scratch: scratch)
         }
         progress("Verifying the signed game bundle…", 0.82)
         let verified = try command("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle.path],
@@ -635,7 +635,7 @@ nonisolated enum V3DirectInstall {
         guard DispatchQueue.main.sync(execute: { FortniteContainerWriteGuard.confirmCanModifyContainer() }) else { throw CancellationError() }
         try Task.checkCancellation()
         progress("Installing Fortnite in Applications…", 0.95)
-        try InstallTransaction.commit(bundle, to: destination, approved: replacement, verify: { target in
+        try V3InstallTransaction.commit(bundle, to: destination, approved: replacement, verify: { target in
             let check = try command("/usr/bin/codesign", ["--verify", "--deep", "--strict", target.path],
                                     log: scratch.appendingPathComponent("installed-signature.log"), cancellable: false)
             guard check.status == 0 else {
@@ -663,7 +663,7 @@ nonisolated enum V3DirectInstall {
 }
 
 // Loader metadata only: no gameplay, integrity, authentication, or machine-security patches.
-nonisolated enum Compatibility {
+nonisolated enum V3Compatibility {
     static let fm = FileManager.default
     static func fail(_ message: String) -> DirectInstallError { DirectInstallError(message: message) }
     // Discover the unique constant by content; never guess between matches.
@@ -674,7 +674,7 @@ nonisolated enum Compatibility {
         }
         return match.lowerBound
     }
-    static func patchKnownBuild(_ app: URL) throws -> BuildValidationReceipt {
+    static func patchKnownBuild(_ app: URL) throws -> V3BuildValidationReceipt {
         let plist = app.appendingPathComponent("Info.plist")
         guard let info = try PropertyListSerialization.propertyList(from: Data(contentsOf: plist), format: nil) as? [String:Any],
               info["CFBundleIdentifier"] as? String == "com.epicgames.FortniteGame",
@@ -683,14 +683,14 @@ nonisolated enum Compatibility {
               !name.isEmpty,name != ".",name != "..",!name.contains("/"),!name.contains("\\") else {
             throw fail("Choose an unprepared Fortnite IPA with a valid app identity and executable.")
         }
-        guard ExperimentalIPA.validVersion(version) else { throw fail("Invalid Fortnite version metadata. No patch was applied.") }
+        guard V3ExperimentalIPA.validVersion(version) else { throw fail("Invalid Fortnite version metadata. No patch was applied.") }
         let executable = app.appendingPathComponent(name)
         let handle = try FileHandle(forReadingFrom: executable)
         defer { try? handle.close() }
         var digest = SHA256()
         while let data = try handle.read(upToCount: 1024*1024), !data.isEmpty { digest.update(data: data) }
         let hash = digest.finalize().map { String(format: "%02x", $0) }.joined()
-        let tested = SupportedBuilds.accepts(hash,version:version)
+        let tested = V3SupportedBuilds.accepts(hash,version:version)
         let old = "RequiredEntitlements".data(using: .utf16LittleEndian)! + Data([0,0])
         let new = "OptionalEntitlements".data(using: .utf16LittleEndian)! + Data([0,0])
         var binary = try Data(contentsOf: executable)
@@ -699,12 +699,12 @@ nonisolated enum Compatibility {
         }
         let offset = try memoryConstantOffset(binary, old: old)
         if !tested {
-            try ExperimentalIPA.check(binary, memoryOffset: offset, constantLength: old.count)
+            try V3ExperimentalIPA.check(binary, memoryOffset: offset, constantLength: old.count)
         }
         try Task.checkCancellation()
         binary.replaceSubrange(offset..<offset+old.count, with: new)
         try binary.write(to: executable, options: .atomic)
-        return BuildValidationReceipt(version:version,sha256:hash,tested:tested)
+        return V3BuildValidationReceipt(version:version,sha256:hash,tested:tested)
     }
     static func u32(_ b: Data, _ n: Int, big: Bool = false) throws -> UInt32 {
         guard n >= 0, n <= b.count - 4 else { throw fail("Truncated Mach-O header.") }
@@ -831,13 +831,13 @@ nonisolated enum Compatibility {
     }
 
     static func prepare(
-        _ app: URL, scratch: URL, resources: URL, validation: BuildValidationReceipt,
-        optionalDylibs: [OptionalDylib], substrate: [String: Data]?, progress: (String, Double) -> Void
+        _ app: URL, scratch: URL, resources: URL, validation: V3BuildValidationReceipt,
+        optionalDylibs: [V3OptionalDylib], substrate: [String: Data]?, progress: (String, Double) -> Void
     ) throws -> String {
-        try OptionalDylibs.validateSelection(optionalDylibs)
+        try V3OptionalDylibs.validateSelection(optionalDylibs)
         let frameworks = app.appendingPathComponent("Frameworks", isDirectory: true)
         try fm.createDirectory(at: frameworks, withIntermediateDirectories: true)
-        let optional=try OptionalDylibs.install(optionalDylibs,into:app)
+        let optional=try V3OptionalDylibs.install(optionalDylibs,into:app)
         progress("Applying compatibility fixes…", 0.50)
         guard let iterator = fm.enumerator(at: app, includingPropertiesForKeys: [.isRegularFileKey]) else {
             throw fail("Could not enumerate the bundle.")
@@ -858,13 +858,13 @@ nonisolated enum Compatibility {
         report.append(contentsOf:optional.report)
         report.append("Located the unique UTF-16 memory-configuration constant by content; RequiredEntitlements → OptionalEntitlements.")
         for binary in binaries {
-            let managed = binary.deletingLastPathComponent().path == app.appendingPathComponent(OptionalDylibs.relativeFolder).path
+            let managed = binary.deletingLastPathComponent().path == app.appendingPathComponent(V3OptionalDylibs.relativeFolder).path
             report.append(binary.path.replacingOccurrences(of: app.path+"/", with: "")
                           + ": " + (try retarget(binary, usesBundledSubstrate: managed && substrate != nil)))
         }
         // These adapters already target macOS. Preserve their load commands and sign them with the game.
         var frameAdapterDigest: String?
-        for name in AdapterLoader.names {
+        for name in V3AdapterLoader.names {
             let source = resources.appendingPathComponent("Adapters").appendingPathComponent(name)
             let target = frameworks.appendingPathComponent(name)
             guard !fm.fileExists(atPath: target.path) else {
@@ -878,7 +878,7 @@ nonisolated enum Compatibility {
         }
         let mainInfo = try PropertyListSerialization.propertyList(from: Data(contentsOf: app.appendingPathComponent("Info.plist")), format: nil) as? [String:Any]
         guard let mainName = mainInfo?["CFBundleExecutable"] as? String else { throw fail("Missing main executable.") }
-        try AdapterLoader.link(app.appendingPathComponent(mainName),additionalPaths:optional.paths)
+        try V3AdapterLoader.link(app.appendingPathComponent(mainName),additionalPaths:optional.paths)
         report.append("Compatibility adapters linked as ordinary executable dependencies; DYLD_INSERT_LIBRARIES is not required.")
         for bundle in bundles + [app] {
             let plist = bundle.appendingPathComponent("Info.plist")
@@ -925,10 +925,10 @@ nonisolated enum Compatibility {
         }
         progress("Signing Fortnite and its extensions…", 0.77)
         for bundle in bundles.sorted(by: { $0.pathComponents.count > $1.pathComponents.count }) { try sign(bundle) }
-        report.append("Local entitlements: sandbox, network.client, network.server and disable-library-validation. No restricted iOS memory entitlements are added.")
+        report.append("Local entitlements: sandbox, network.client, network.server, disable-library-validation and device.audio-input. No restricted iOS memory entitlements are added.")
         report.append("No ARM64 instructions, gameplay controls or global macOS settings were changed.")
         report.append("Reference: https://github.com/isacucho/FnMacAssistant/blob/main/FnMacAssistant/Services/PatchManager.swift")
-        report.append("This installer does not generate provisioning profiles. Audio is playback-only; microphone and voice chat are not enabled.")
+        report.append("This installer does not generate provisioning profiles. Microphone input follows the game audio session; macOS still asks for microphone consent.")
         if let substrate {
             try V3DirectInstall.installSubstrate(substrate, into: app, log: scratch.appendingPathComponent("substrate.log"))
         }
@@ -942,7 +942,8 @@ nonisolated enum Compatibility {
             "com.apple.security.app-sandbox": true,
             "com.apple.security.network.client": true,
             "com.apple.security.network.server": true,
-            "com.apple.security.cs.disable-library-validation": true
+            "com.apple.security.cs.disable-library-validation": true,
+            "com.apple.security.device.audio-input": true
         ]
         try PropertyListSerialization.data(fromPropertyList: entitlements, format: .xml, options: 0)
             .write(to: entitlementFile)
@@ -981,28 +982,28 @@ extension V3DirectInstall {
     }
 }
 
-nonisolated struct InstallTransactionError: LocalizedError {
+nonisolated struct V3InstallTransactionError: LocalizedError {
     let errorDescription: String?
     init(_ message: String) { errorDescription = message }
 }
-nonisolated struct InstallIdentity: Equatable {
+nonisolated struct V3InstallIdentity: Equatable {
     let device: Int32
     let inode: UInt64
     var external = false
 }
 
-nonisolated enum InstallTransaction {
+nonisolated enum V3InstallTransaction {
     static let fm = FileManager.default
-    static func entry(_ path: URL) throws -> InstallIdentity? {
+    static func entry(_ path: URL) throws -> V3InstallIdentity? {
         var s = stat()
         guard lstat(path.path,&s) == 0 else {
             if errno == ENOENT { return nil }
             throw NSError(domain:NSPOSIXErrorDomain,code:Int(errno))
         }
-        guard s.st_mode & S_IFMT == S_IFDIR else { throw InstallTransactionError("The destination is a link or is not an application folder.") }
-        return InstallIdentity(device:s.st_dev,inode:s.st_ino)
+        guard s.st_mode & S_IFMT == S_IFDIR else { throw V3InstallTransactionError("The destination is a link or is not an application folder.") }
+        return V3InstallIdentity(device:s.st_dev,inode:s.st_ino)
     }
-    static func existing(at target: URL, allowExternal:Bool = false) throws -> InstallIdentity? {
+    static func existing(at target: URL, allowExternal:Bool = false) throws -> V3InstallIdentity? {
         guard let id = try entry(target) else { return nil }
         if V3DirectInstall.isWrapper(at: target) || V3DirectInstall.isStandalone(at: target) { return id }
         if allowExternal, V3Sideloading.installation(at: target) != nil {
@@ -1010,19 +1011,19 @@ nonisolated enum InstallTransaction {
             approved.external = true
             return approved
         }
-        throw InstallTransactionError("Fortnite.app already exists in Applications and could not be verified as Fortnite.")
+        throw V3InstallTransactionError("Fortnite.app already exists in Applications and could not be verified as Fortnite.")
     }
 
-    static func commit(_ staged: URL, to target: URL, approved: InstallIdentity?,
+    static func commit(_ staged: URL, to target: URL, approved: V3InstallIdentity?,
                        verify: (URL) throws -> Void) throws {
         let lock = try DirectInstallResources.acquireLock(target)
         defer { flock(lock,LOCK_UN); Darwin.close(lock) }
         let current = try existing(at:target,allowExternal:approved?.external == true)
-        guard current == approved else { throw InstallTransactionError("The destination changed or replacement was not confirmed. Start installation again.") }
+        guard current == approved else { throw V3InstallTransactionError("The destination changed or replacement was not confirmed. Start installation again.") }
         guard !DispatchQueue.main.sync(execute: { FortniteContainerWriteGuard.isMainFortniteAppRunning() }) else {
-            throw InstallTransactionError("Quit Fortnite before replacing the installation.")
+            throw V3InstallTransactionError("Quit Fortnite before replacing the installation.")
         }
-        guard V3DirectInstall.isStandalone(at: staged), let candidateID = try entry(staged) else { throw InstallTransactionError("The prepared application is missing.") }
+        guard V3DirectInstall.isStandalone(at: staged), let candidateID = try entry(staged) else { throw V3InstallTransactionError("The prepared application is missing.") }
         let backupFolder = target.deletingLastPathComponent()
             .appendingPathComponent(".FnMacPrevious-\(UUID().uuidString).noindex", isDirectory: true)
         let backup = backupFolder.appendingPathComponent("Previous.app", isDirectory: true)
@@ -1035,13 +1036,13 @@ nonisolated enum InstallTransaction {
         } catch {
             do {
                 if installed {
-                    guard try entry(target) == candidateID else { throw InstallTransactionError("The destination changed during installation.") }
+                    guard try entry(target) == candidateID else { throw V3InstallTransactionError("The destination changed during installation.") }
                     try fm.removeItem(at:target)
                 }
                 if movedPrevious { try fm.moveItem(at:backup,to:target) }
                 try? fm.removeItem(at:backupFolder)
             } catch {
-                throw InstallTransactionError("Replacement failed. The previous application is retained at \(backup.path). \(error.localizedDescription)")
+                throw V3InstallTransactionError("Replacement failed. The previous application is retained at \(backup.path). \(error.localizedDescription)")
             }
             throw error
         }

@@ -35,10 +35,32 @@ struct GameAssetsView: View {
     private let progressBarID = "PROGRESS_BAR"
 
     var body: some View {
+        if manager.helperInstalled {
+            assets
+        } else {
+            ContentUnavailableView {
+                Label("fort-dl Required", systemImage: "tray.and.arrow.down")
+            } description: {
+                Text(manager.helperError ?? "Game Assets needs the fort-dl helper. Download it from the upstream release to continue.")
+            } actions: {
+                Button("Download fort-dl") {
+                    Task { await manager.downloadHelper() }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(manager.isDownloadingHelper)
+                if manager.isDownloadingHelper {
+                    ProgressView().controlSize(.small)
+                }
+                Link("View Upstream Project", destination: FortDLManager.upstreamURL)
+            }
+        }
+    }
+
+    private var assets: some View {
         ScrollViewReader { proxy in
             ZStack(alignment: .bottom) {
 
-              
+
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
 
@@ -253,12 +275,12 @@ struct GameAssetsView: View {
                     .padding(24)
                 }
 
-              
+
                 if showsProgressBar {
                     progressBar
                 }
             }
-           
+
             .onChange(of: showsProgressBar) { _, showing in
                 guard showing else { return }
 
@@ -374,7 +396,7 @@ struct GameAssetsView: View {
                         Label("Open Fortnite", systemImage: "gamecontroller.fill")
                     }
                     .buttonStyle(.bordered)
-                    
+
                         Button(role: .destructive) {
                             manager.clearCompletedDownload()
                         } label: {

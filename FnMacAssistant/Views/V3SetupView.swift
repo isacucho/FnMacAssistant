@@ -25,6 +25,9 @@ struct V3PreferencesView: View {
                 Text("Fortnite Setup").font(.headline)
                 Toggle("Show unfinished setup at launch", isOn: $showUnfinishedSetup)
                 LabeledContent("Installation method", value: model.method?.title ?? "Choose in Setup")
+                Label(model.setupStatusSummary, systemImage: model.completed ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(model.completed ? Color.green : Color.orange)
                 HStack {
                     Button("Open Setup…") { openSetup(nil) }
                     Button("Change Installation Method…") { openSetup(.method) }
@@ -78,12 +81,15 @@ struct V3PreferencesView: View {
         .disabled(model.busy || model.installationTask != nil)
         .task {
             if category == .unfairPlay { await model.refreshEnrollment() }
-            if category == .ipaTool, model.ipaTool == nil { await model.checkTool() }
+            if category == .setup { await model.refreshSetupStatus() }
+            if category == .ipaTool { await model.ensureIPAToolChecked() }
         }
         .task(id: settingsTool.flatMap(model.toolURL)) {
             if let tool = settingsTool { await model.checkDownloadOwnership(tool) }
         }
-        .sheet(isPresented: $showingSetup) {
+        .sheet(isPresented: $showingSetup, onDismiss: {
+            if category == .setup { Task { await model.refreshSetupStatus() } }
+        }) {
             if category == .ipaTool {
                 IPAToolSheet(model: model)
             } else {
@@ -108,7 +114,7 @@ struct V3PreferencesView: View {
                 Task { await model.resetEnrollment() }
             }
         } message: {
-            Text("This deletes the saved enrollment models in UnfairPlay’s default models folder. The selected executable stays configured.")
+            Text("This deletes the saved enrollment models in UnfairPlay’s models folder. The selected executable stays configured.")
         }
         .confirmationDialog("Delete UnfairPlay executable?", isPresented: $confirmingExecutableRemoval,
                             titleVisibility: .visible) {
@@ -148,11 +154,21 @@ struct V3PreferencesView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .textSelection(.enabled)
+                    if model.ipaToolSignedIn {
+                        Label("Signed in and ready", systemImage: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.green)
+                    }
                 }
-                Spacer()
-                Button("IPATool Setup…") { openSetup(.appleAccount) }
-                    .buttonStyle(.borderedProminent)
-                    .fixedSize()
+                Spacer(minLength: 8)
+                if model.ipaToolSignedIn {
+                    Button("IPATool Setup…") { openSetup(.appleAccount) }
+                        .fixedSize()
+                } else {
+                    Button("IPATool Setup…") { openSetup(.appleAccount) }
+                        .buttonStyle(.borderedProminent)
+                        .fixedSize()
+                }
                 if !model.email.isEmpty {
                     Menu {
                         Button("Switch Account…") { confirmingAccountChange = true }
@@ -280,12 +296,13 @@ private func chooseExecutable(named name: String) -> URL? {
 
 struct V3SetupView: View {
     enum Step: String {
-        case welcome, appleAccount, compatibility, method, containers
+        case welcome, appleAccount, compatibility, method, containers, tweaks
     }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var model: V3SetupModel
+    @ObservedObject private var tweaks = V3InstallController.shared.tweaks
     var initialStep: Step? = nil
     var initialMethod: V3InstallMethod? = nil
     @AppStorage("v3SetupStep") private var step = Step.welcome
@@ -325,13 +342,13 @@ struct V3SetupView: View {
                 Text("FnMacAssistant Setup").font(.subheadline.weight(.semibold))
                 Spacer()
                 HStack(spacing: 5) {
-                    ForEach(0..<5) { index in
+                    ForEach(0..<stepCount) { index in
                         Capsule()
                             .fill(index <= stepIndex ? systemAccent : Color.secondary.opacity(0.2))
                             .frame(width: index == stepIndex ? 19 : 8, height: 4)
                     }
                 }
-                .accessibilityLabel("Step \(stepIndex + 1) of 5")
+                .accessibilityLabel("Step \(stepIndex + 1) of \(stepCount)")
             }
             .padding(12)
             .background(systemAccent.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
@@ -343,6 +360,7 @@ struct V3SetupView: View {
                     case .compatibility: V3UnfairPlayControls(model: model)
                     case .method: methods
                     case .containers: containers
+                    case .tweaks: chooseTweaks
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -380,10 +398,10 @@ struct V3SetupView: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(model.busy)
                 case .method:
-                    Button(selectedMethod == .exportIPA ? "Finish" : "Review Containers") {
+                    Button(previousInstallation == nil ? "Continue" : "Review Containers") {
                         guard canReviewContainers else { return }
                         guard previousInstallation != nil else {
-                            finish()
+                            step = .tweaks
                             return
                         }
                         selectedPaths.removeAll()
@@ -399,7 +417,7 @@ struct V3SetupView: View {
                     .disabled(!canReviewContainers)
                 case .containers:
                     if candidates.isEmpty {
-                        Button("Finish", action: finish)
+                        Button("Continue", action: proceedToTweaks)
                             .buttonStyle(.borderedProminent)
                             .disabled(scanning || !canReviewContainers)
                     } else {
@@ -409,11 +427,16 @@ struct V3SetupView: View {
                             .buttonStyle(.borderedProminent)
                             .disabled(scanning || !canReviewContainers || selectedPaths.isEmpty)
                     }
+                case .tweaks:
+                    Button("Finish Setup", action: finish)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!canReviewContainers)
                 }
             }
         }
         .padding(24)
-        .frame(width: 580)
+        .frame(minWidth: 480, idealWidth: 580, maxWidth: 580)
         .interactiveDismissDisabled(model.busy || scanning || model.downloadingSidelight)
         .task(id: step) {
             if step == .appleAccount && model.ipaTool == nil { await model.checkTool() }
@@ -453,7 +476,7 @@ struct V3SetupView: View {
         }
         .alert("Skip deleting old containers?", isPresented: $confirmingSkip) {
             Button("Go Back", role: .cancel) {}
-            Button("Skip Deletion", action: finish)
+            Button("Skip Deletion", action: proceedToTweaks)
         } message: {
             Text("Skipping this step isn’t recommended. Unused files from your previous installation will stay on your Mac and take up disk space.")
         }
@@ -468,7 +491,7 @@ struct V3SetupView: View {
         .alert(emptiedContainerPaths.isEmpty ? "Permission Needed to Move Containers" : "Container Contents Removed",
                isPresented: $showingContainerPermissionOptions) {
             if canContinueAfterEmptying {
-                Button("Continue", action: finish).keyboardShortcut(.defaultAction)
+                Button("Continue", action: proceedToTweaks).keyboardShortcut(.defaultAction)
             } else {
                 Button("Go Back", role: .cancel) {}
             }
@@ -494,6 +517,19 @@ struct V3SetupView: View {
         case .compatibility: 2
         case .method: 3
         case .containers: 4
+        case .tweaks: stepCount - 1
+        }
+    }
+
+    private var stepCount: Int { previousInstallation == nil ? 5 : 6 }
+
+    private var chooseTweaks: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Choose Tweaks").font(.title.bold())
+            Text("Choose the tweaks to include with your installation or IPA export. You can browse the catalogue and change your selection later in the Dashboard.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            V3TweakSelectionView(model: tweaks, method: selectedMethod)
         }
     }
 
@@ -718,6 +754,9 @@ struct V3SetupView: View {
                     }
                 )) {
                     VStack(alignment: .leading) {
+                        Text(FortniteContainerLocator.containerRoleLabel(for: candidate.path))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
                         Text(candidate.path)
                             .lineLimit(2)
                             .truncationMode(.middle)
@@ -867,7 +906,13 @@ struct V3SetupView: View {
         case .compatibility: step = .appleAccount
         case .method: step = .compatibility
         case .containers: step = .method
+        case .tweaks: step = previousInstallation == nil ? .method : .containers
         }
+    }
+
+    private func proceedToTweaks() {
+        guard canReviewContainers else { return }
+        step = .tweaks
     }
 
     private func finish() {
@@ -898,7 +943,7 @@ private struct V3UnfairPlaySetupSheet: View {
             }
         }
         .padding(24)
-        .frame(width: 540)
+        .frame(minWidth: 480, idealWidth: 540, maxWidth: 540)
         .fixedSize(horizontal: false, vertical: true)
         .interactiveDismissDisabled(model.busy)
     }
@@ -1038,10 +1083,11 @@ private struct V3UnfairPlayControls: View {
 
     private func prepare() async {
         checking = true
+        await model.validateStoredUnfairPlay()
         await model.refreshEnrollment()
         if model.unfairPlay == nil,
-           FileManager.default.isExecutableFile(atPath: V3UnfairPlaySetup.managedExecutable.path) {
-            model.setUnfairPlay(V3UnfairPlaySetup.managedExecutable)
+           FileManager.default.isExecutableFile(atPath: V3UnfairPlaySetup.managedExecutable.path),
+           await model.selectUnfairPlay(V3UnfairPlaySetup.managedExecutable) {
             await model.refreshEnrollment()
         }
         await model.checkDownloadOwnership(.unfairPlay)
@@ -1066,8 +1112,10 @@ private struct V3UnfairPlayControls: View {
 
     private func selectBinary() {
         guard let url = chooseExecutable(named: "UnfairPlay") else { return }
-        model.setUnfairPlay(url)
-        Task { await prepare() }
+        Task {
+            guard await model.selectUnfairPlay(url) else { return }
+            await prepare()
+        }
     }
 
 }
@@ -1137,7 +1185,7 @@ private struct AccountVerification: ViewModifier {
                     }
                 }
                 .padding(24)
-                .frame(width: 400)
+                .frame(minWidth: 360, idealWidth: 400, maxWidth: 400)
                 .interactiveDismissDisabled()
             }
     }
@@ -1156,7 +1204,7 @@ private struct IPAToolSheet: View {
                 .disabled(model.busy)
         }
         .padding(24)
-        .frame(width: 560)
+        .frame(minWidth: 480, idealWidth: 560, maxWidth: 560)
         .interactiveDismissDisabled(model.busy)
         .modifier(AccountVerification(model: model))
         .task { if model.ipaTool == nil { await model.checkTool() } }

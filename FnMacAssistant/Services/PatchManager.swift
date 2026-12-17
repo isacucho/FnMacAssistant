@@ -52,6 +52,11 @@ final class PatchManager: ObservableObject {
     // MARK: - Patch Steps
     private func runPatch() async {
         log("Starting patch process...")
+        if V3DirectInstall.isStandalone(at: V3DirectInstall.destination) {
+            log("Direct Install does not require the sideload patch.")
+            finish(false)
+            return
+        }
 
         normalizeFortniteAppName()
         
