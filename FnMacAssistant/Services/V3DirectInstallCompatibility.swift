@@ -51,9 +51,35 @@ nonisolated enum V3AdapterLoader {
         var table = try commands(data)
         let dependencies = try dependencies(table)
         let managed = dependencies.filter { $0.hasPrefix(optionalPrefix) }
+        // A pre-tweaked IPA can have the three adapters appended after the tweaks.
+        // Only allow this exact tail so original dependency ordinals stay unchanged.
+        let tweaksFirst = managed + paths
+        let safeOrder = dependencies.suffix(managed.count).elementsEqual(managed) ||
+            (dependencies.suffix(tweaksFirst.count).elementsEqual(tweaksFirst) &&
+             dependencies.filter { paths.contains($0) } == paths)
         guard managed.count == names.count, Set(managed) == names,
-              Array(dependencies.suffix(managed.count)) == managed else {
-            throw V3AdapterLoaderError("The installed tweak dependencies could not be safely separated from the game’s original dependencies.")
+              safeOrder else {
+            var details = [String]()
+            let missing = names.subtracting(managed).sorted()
+            let unexpected = Set(managed).subtracting(names).sorted()
+            let duplicates = Dictionary(grouping: managed, by: { $0 })
+                .filter { $0.value.count > 1 }.keys.sorted()
+            if !missing.isEmpty {
+                details.append("Missing recorded dependencies: \(missing.joined(separator: ", ")).")
+            }
+            if !unexpected.isEmpty {
+                details.append("Unexpected dependencies: \(unexpected.joined(separator: ", ")).")
+            }
+            if !duplicates.isEmpty {
+                details.append("Duplicate dependencies: \(duplicates.joined(separator: ", ")).")
+            }
+            if !safeOrder {
+                details.append("Managed dependencies are interleaved with other executable dependencies.")
+            }
+            throw V3AdapterLoaderError(
+                (["The installed tweak dependencies could not be safely separated from the game’s original dependencies."] + details)
+                    .joined(separator: "\n")
+            )
         }
         guard !managed.isEmpty else { return }
         table = try table.filter { command in
