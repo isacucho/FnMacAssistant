@@ -26,6 +26,7 @@ final class V3InstallController: ObservableObject {
 
     private var cancellables = Set<AnyCancellable>()
     private var checkingTweakUpdates = false
+    private var updateHandoffPending = false
 
     private init() {
         setup.objectWillChange
@@ -114,6 +115,49 @@ final class V3InstallController: ObservableObject {
 
     var isSideloadInstallation: Bool {
         setup.method == .sideloading && installation != nil && setup.installedMethodLabel == "Sideloading"
+    }
+
+    func handleUpdateHandoff(_ url: URL) {
+        guard UpdateHandoffRequest.accepts(url) else {
+            ToolConsole.log("Update Handoff", "Rejected an unsupported fnmacassistant URL.", failed: true)
+            return
+        }
+        AppRouter.shared.show(.home)
+        guard setup.installationTask == nil, !updateHandoffPending else { return }
+        updateHandoffPending = true
+        Task {
+            defer { updateHandoffPending = false }
+            await waitForUpdateHandoffChecks()
+            await setup.checkRelease()
+            refreshInstalledVersion()
+            guard setup.installationTask == nil else { return }
+            guard setup.method == .directInstall else {
+                message = "Fortnite asked for an update. Choose Direct Install in Setup to update it from FnMacAssistant."
+                return
+            }
+            guard source == nil else {
+                message = "Fortnite asked for an update. Remove the imported IPA to download the update from the App Store."
+                return
+            }
+            guard case .updateAvailable = state else {
+                message = "Fortnite asked for an update, but no newer App Store version is listed yet."
+                return
+            }
+            guard canInstall else {
+                message = installUnavailableReason
+                return
+            }
+            ToolConsole.log("Update Handoff", "Starting the Direct Install update requested by Fortnite.")
+            startInstall()
+        }
+    }
+
+    private func waitForUpdateHandoffChecks() async {
+        for _ in 0..<40 {
+            let reason = installUnavailableReason
+            guard reason == ipaToolLoadingMessage || reason == releaseLoadingMessage else { return }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
     }
 
     func runPrimaryAction() {
