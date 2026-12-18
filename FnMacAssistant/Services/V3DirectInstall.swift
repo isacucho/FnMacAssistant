@@ -246,7 +246,7 @@ nonisolated enum V3DirectInstall {
     private static func updateFrameAdapter(in app: URL, log: URL) throws {
         let bundled = try bundledAdapter(named: frameAdapterName)
         let data = try Data(contentsOf: bundled)
-        let digest = DirectInstallResources.hash(data)
+        let digest = V3DirectInstallFiles.hash(data)
         guard var info = installationInfo(in: app) else {
             throw DirectInstallError(message: "Could not read Fortnite’s bundle metadata.")
         }
@@ -439,7 +439,7 @@ nonisolated enum V3DirectInstall {
     }
 
     private static func baselineDigest(at url: URL) throws -> String {
-        DirectInstallResources.hash(try readBaseline(url))
+        V3DirectInstallFiles.hash(try readBaseline(url))
     }
 
     private static func binaryDependencies(_ url: URL) throws -> [String] {
@@ -639,13 +639,10 @@ nonisolated enum V3DirectInstall {
                                  ofItemAtPath: executableURL.path)
         }
 
-        await progress("Checking the tested IPA list…", 0.35)
-        let resources = try expandResources(in: scratch)
-        let registryStatus = V3SupportedBuilds.refresh(resources: resources)
-        ToolConsole.log("Direct Install", registryStatus)
+        await progress("Validating the Fortnite executable…", 0.35)
         try Task.checkCancellation()
-        let validation = try V3Compatibility.patchKnownBuild(bundle)
-        let report = try await V3Compatibility.prepare(bundle, scratch: scratch, resources: resources,
+        let validation = try V3Compatibility.validateAndPatchBuild(bundle)
+        let report = try await V3Compatibility.prepare(bundle, scratch: scratch,
                                   validation: validation, optionalDylibs: optionalDylibs, substrate: substrate, progress: progress)
         let cleanBinary = scratch.appendingPathComponent("CleanExecutable")
         var undo: UndoReceipt?
@@ -685,19 +682,6 @@ nonisolated enum V3DirectInstall {
         saveInstallReport(Data(report.utf8))
         await progress("Fortnite installed.", 1)
     }
-
-    private static func expandResources(in scratch: URL) throws -> URL {
-        guard let archive = Bundle.main.url(forResource: "DirectInstallResources", withExtension: "zip") else {
-            throw DirectInstallError(message: "Direct Install resources are missing.")
-        }
-        let resources = scratch.appendingPathComponent("Resources", isDirectory: true)
-        let extraction = try command("/usr/bin/ditto", ["-x", "-k", archive.path, resources.path],
-                                     log: scratch.appendingPathComponent("resources.log"))
-        guard extraction.status == 0 else {
-            throw DirectInstallError(message: "Could not extract the Direct Install resources. " + extraction.log)
-        }
-        return resources
-    }
 }
 
 // Loader metadata only: no gameplay, integrity, authentication, or machine-security patches.
@@ -712,7 +696,7 @@ nonisolated enum V3Compatibility {
         }
         return match.lowerBound
     }
-    static func patchKnownBuild(_ app: URL) throws -> V3BuildValidationReceipt {
+    static func validateAndPatchBuild(_ app: URL) throws -> V3BuildValidationReceipt {
         let plist = app.appendingPathComponent("Info.plist")
         guard let info = try PropertyListSerialization.propertyList(from: Data(contentsOf: plist), format: nil) as? [String:Any],
               info["CFBundleIdentifier"] as? String == "com.epicgames.FortniteGame",
@@ -721,14 +705,13 @@ nonisolated enum V3Compatibility {
               !name.isEmpty,name != ".",name != "..",!name.contains("/"),!name.contains("\\") else {
             throw fail("Choose an unprepared Fortnite IPA with a valid app identity and executable.")
         }
-        guard V3ExperimentalIPA.validVersion(version) else { throw fail("Invalid Fortnite version metadata. No patch was applied.") }
+        guard V3IPAValidation.validVersion(version) else { throw fail("Invalid Fortnite version metadata. No patch was applied.") }
         let executable = app.appendingPathComponent(name)
         let handle = try FileHandle(forReadingFrom: executable)
         defer { try? handle.close() }
         var digest = SHA256()
         while let data = try handle.read(upToCount: 1024*1024), !data.isEmpty { digest.update(data: data) }
         let hash = digest.finalize().map { String(format: "%02x", $0) }.joined()
-        let tested = V3SupportedBuilds.accepts(hash,version:version)
         let old = "RequiredEntitlements".data(using: .utf16LittleEndian)! + Data([0,0])
         let new = "OptionalEntitlements".data(using: .utf16LittleEndian)! + Data([0,0])
         var binary = try Data(contentsOf: executable)
@@ -736,13 +719,11 @@ nonisolated enum V3Compatibility {
             throw fail("The executable changed during validation. No patch was applied.")
         }
         let offset = try memoryConstantOffset(binary, old: old)
-        if !tested {
-            try V3ExperimentalIPA.check(binary, memoryOffset: offset, constantLength: old.count)
-        }
+        try V3IPAValidation.check(binary, memoryOffset: offset, constantLength: old.count)
         try Task.checkCancellation()
         binary.replaceSubrange(offset..<offset+old.count, with: new)
         try binary.write(to: executable, options: .atomic)
-        return V3BuildValidationReceipt(version:version,sha256:hash,tested:tested)
+        return V3BuildValidationReceipt(version: version, sha256: hash)
     }
     static func u32(_ b: Data, _ n: Int, big: Bool = false) throws -> UInt32 {
         guard n >= 0, n <= b.count - 4 else { throw fail("Truncated Mach-O header.") }
@@ -869,7 +850,7 @@ nonisolated enum V3Compatibility {
     }
 
     static func prepare(
-        _ app: URL, scratch: URL, resources: URL, validation: V3BuildValidationReceipt,
+        _ app: URL, scratch: URL, validation: V3BuildValidationReceipt,
         optionalDylibs: [V3OptionalDylib], substrate: [String: Data]?, progress: (String, Double) async -> Void
     ) async throws -> String {
         try V3OptionalDylibs.validateSelection(optionalDylibs)
@@ -899,7 +880,7 @@ nonisolated enum V3Compatibility {
             }
             try fm.copyItem(at: source, to: target)
             if name == V3DirectInstall.frameAdapterName {
-                frameAdapterDigest = DirectInstallResources.hash(try Data(contentsOf: source))
+                frameAdapterDigest = V3DirectInstallFiles.hash(try Data(contentsOf: source))
             }
             binaries.append(target)
         }
@@ -923,13 +904,6 @@ nonisolated enum V3Compatibility {
                     info[V3DirectInstall.installMarker] = true
                     info[V3DirectInstall.frameAdapterDigestKey] = frameAdapterDigest
                     info[V3DirectInstall.scriptReceiptKey] = [String: String]()
-                    let icon = resources.appendingPathComponent("Fortnite.icns")
-                    if fm.fileExists(atPath: icon.path) {
-                        let installedIcon = app.appendingPathComponent("Fortnite.icns")
-                        if fm.fileExists(atPath: installedIcon.path) { try fm.removeItem(at: installedIcon) }
-                        try fm.copyItem(at: icon, to: installedIcon)
-                        info["CFBundleIconFile"] = "Fortnite"
-                    }
                     let landscape = ["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"]
                     for key in ["UISupportedInterfaceOrientations", "UISupportedInterfaceOrientations~ipad", "UISupportedInterfaceOrientations~iphone"] { info[key] = landscape }
                     info["UIDeviceFamily"] = [2]
@@ -1061,7 +1035,7 @@ nonisolated enum V3InstallTransaction {
 
     static func commit(_ staged: URL, to target: URL, approved: V3InstallIdentity?,
                        verify: (URL) throws -> Void) async throws {
-        let lock = try DirectInstallResources.acquireLock(target)
+        let lock = try V3DirectInstallFiles.acquireLock(target)
         defer { flock(lock,LOCK_UN); Darwin.close(lock) }
         let current = try existing(at:target,allowExternal:approved?.external == true)
         guard current == approved else { throw V3InstallTransactionError("The destination changed or replacement was not confirmed. Start installation again.") }
