@@ -736,14 +736,14 @@ final class V3SetupModel: ObservableObject {
             guard build.digest == expectedDigest || confirmCustomBuild?(build.url) == true else { return }
             let installed = try await app()
             enrollmentProgress = "Waiting for administrator approval and enrollment…"
-            try await V3UnfairPlaySetup.enroll(using: build, app: installed, modelDirectory: Self.enrollmentDirectory)
+            try await V3UnfairPlaySetup.enroll(using: build, app: installed, modelDirectory: Self.enrollmentDirectory,
+                                              temporaryWeather: temporaryWeather)
             if let weather = temporaryWeather, weather == installed {
-                do {
-                    try await Task.detached { try V3UnfairPlaySetup.trashTemporaryWeather(weather) }.value
+                if await V3UnfairPlaySetup.finishWeatherCleanup(weather) {
                     temporaryWeather = nil
-                    enrollmentStatus = "Setup complete. Temporary Weather moved to the Trash."
-                } catch {
-                    enrollmentStatus = "Setup complete. The temporary Weather app couldn’t be moved to the Trash. \(error.localizedDescription)"
+                    enrollmentStatus = "Setup complete. The temporary Weather app was removed."
+                } else {
+                    enrollmentStatus = "Setup complete. The temporary Weather app couldn’t be removed. You can remove it from Applications."
                 }
             }
             await refreshEnrollment()

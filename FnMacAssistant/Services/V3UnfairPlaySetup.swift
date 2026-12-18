@@ -294,16 +294,32 @@ enum V3UnfairPlaySetup {
         throw Failure.weatherInstallFailed
     }
 
-    nonisolated static func trashTemporaryWeather(_ app: InstalledApp) throws {
-        guard app.bundleID == weatherID,
-              applicationFolders.contains(where: { $0.path == app.url.deletingLastPathComponent().path }),
-              installedApp(at: app.url) == app else { throw Failure.invalidApp }
-        try FileManager.default.trashItem(at: app.url, resultingItemURL: nil)
+    nonisolated private static let systemWeatherPath = "/Applications/Weather.app"
+
+    nonisolated static func finishWeatherCleanup(_ app: InstalledApp) async -> Bool {
+        guard app.bundleID == weatherID else { return false }
+        if app.url.path == systemWeatherPath {
+            var info = stat()
+            return lstat(systemWeatherPath, &info) == -1 && errno == ENOENT
+        }
+        // Other install locations only use the original, unprivileged Trash workflow.
+        guard applicationFolders.contains(where: { $0.path == app.url.deletingLastPathComponent().path }),
+              installedApp(at: app.url) == app else { return false }
+        do {
+            try FileManager.default.trashItem(at: app.url, resultingItemURL: nil)
+            return true
+        } catch {
+            return false
+        }
     }
 
-    nonisolated static func enroll(using build: Build, app: InstalledApp, modelDirectory: URL) async throws {
+    nonisolated static func enroll(using build: Build, app: InstalledApp, modelDirectory: URL,
+                                    temporaryWeather: InstalledApp?) async throws {
         try Task.checkCancellation()
         guard installedApp(at: app.url) == app else { throw Failure.invalidApp }
+        let removeWeather = temporaryWeather == app && app.bundleID == weatherID
+            && app.url.path == systemWeatherPath
+        let weatherIdentity = removeWeather ? "\(app.device):\(app.inode)" : ""
 
         // Check that the private copy still matches the build the user approved.
         let script = """
@@ -318,10 +334,15 @@ enum V3UnfairPlaySetup {
         /usr/bin/env -i PATH=/usr/bin:/bin TMPDIR="$work" "$work/unfairplay" setup --app "$2" --model-dir "$work/models" >/dev/null 2>&1
         /bin/rm -- "$work/unfairplay"
         /usr/sbin/chown -R "$3:$4" "$work"
+        # Only remove the temporary app if it is still the same directory after setup.
+        if [ -n "$6" ] && [ "$2" = /Applications/Weather.app ] &&
+           [ "$(/usr/bin/stat -f '%d:%i' /Applications/Weather.app 2>/dev/null)" = "$6" ]; then
+            /bin/rm -rf /Applications/Weather.app 2>/dev/null || true
+        fi
         trap - EXIT
         /usr/bin/printf '%s' "$work"
         """
-        let values = [script, build.url.path, app.url.path, String(getuid()), String(getgid()), build.digest]
+        let values = [script, build.url.path, app.url.path, String(getuid()), String(getgid()), build.digest, weatherIdentity]
         let output = try await Task.detached {
             try authorize(values)
         }.value

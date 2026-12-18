@@ -141,26 +141,6 @@ FnMacAssistant couldn't access Fortnite's container.
 
     nonisolated private static let containerMetadataName = ".com.apple.containermanagerd.metadata.plist"
 
-    nonisolated static func retryTrashEmptiedContainers(
-        _ paths: Set<String>, from previous: PreviousInstallation
-    ) async -> Set<String> {
-        var removed = missingReviewedContainers(paths)
-        for path in paths.subtracting(removed) {
-            let url = URL(fileURLWithPath: path, isDirectory: true)
-            guard url.deletingLastPathComponent().standardizedFileURL.path == containersFolder.path,
-                  previous.includes(url.lastPathComponent),
-                  (try? containerIdentity(at: url)) != nil,
-                  let entries = try? FileManager.default.contentsOfDirectory(atPath: path),
-                  entries.allSatisfy({ $0 == containerMetadataName }),
-                  await !FortniteContainerWriteGuard.isFortniteRunning() else { continue }
-            do {
-                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-                removed.insert(path)
-            } catch {}
-        }
-        return removed
-    }
-
     nonisolated private static func containerIdentity(at url: URL) throws -> stat {
         var value = stat()
         guard lstat(url.path, &value) == 0 else {

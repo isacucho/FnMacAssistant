@@ -313,8 +313,19 @@ private func chooseExecutable(named name: String) -> URL? {
 }
 
 struct V3SetupView: View {
-    enum Step: String {
+    enum Step: String, CaseIterable {
         case welcome, appleAccount, compatibility, method, containers, tweaks
+
+        var title: String {
+            switch self {
+            case .welcome: "Welcome"
+            case .appleAccount: "Apple Account"
+            case .compatibility: "UnfairPlay"
+            case .method: "Installation Method"
+            case .containers: "Review Containers"
+            case .tweaks: "Choose Tweaks"
+            }
+        }
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -325,6 +336,7 @@ struct V3SetupView: View {
     var initialMethod: V3InstallMethod? = nil
     var methodOnly = false
     @AppStorage("v3SetupStep") private var step = Step.welcome
+    @State private var hoveredStep: Step?
     @AppStorage("v3DraftInstallMethod") private var draftMethod = ""
     @State private var signingEmail = ""
     @State private var selectedMethod: V3InstallMethod = .directInstall
@@ -336,13 +348,11 @@ struct V3SetupView: View {
     @State private var selectedPaths: Set<String> = []
     @State private var containersBlockedFromTrash: Set<String> = []
     @State private var emptiedContainerPaths: Set<String> = []
-    @State private var canContinueAfterEmptying = false
-    @State private var retryEmptyFoldersAfterPermission = false
+    @State private var showingCleanupNotice = false
     @State private var scanMessage: String?
     @State private var scanning = false
     @State private var removingContainers = false
     @State private var confirmingRemoval = false
-    @State private var showingContainerPermissionOptions = false
     @State private var confirmingSkip = false
 
     private struct ContentHeight: PreferenceKey {
@@ -361,14 +371,14 @@ struct V3SetupView: View {
                         .foregroundStyle(systemAccent)
                     Text("FnMacAssistant Setup").font(.subheadline.weight(.semibold))
                     Spacer()
-                    HStack(spacing: 5) {
-                        ForEach(0..<stepCount, id: \.self) { index in
-                            Capsule()
-                                .fill(index <= stepIndex ? systemAccent : Color.secondary.opacity(0.2))
-                                .frame(width: index == stepIndex ? 19 : 8, height: 4)
-                        }
+                    if let hoveredStep {
+                        Text(hoveredStep.title)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .accessibilityHidden(true)
                     }
-                    .accessibilityLabel("Step \(stepIndex + 1) of \(stepCount)")
+                    stepNavigation
                 }
                 .padding(12)
                 .background(systemAccent.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
@@ -412,57 +422,39 @@ struct V3SetupView: View {
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 case .appleAccount:
-                    Button(model.email.isEmpty ? "Continue Later" : "Continue") { step = .compatibility }
-                        .disabled(model.busy)
+                    setupContinueButton(ready: model.ipaToolSignedIn, next: .compatibility)
                 case .compatibility:
-                    Button(model.verifiedEnrollment ? "Continue" : "Continue Later") { step = .method }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(model.busy)
+                    setupContinueButton(ready: model.hasVerifiedEnrollment, next: .method)
                 case .method:
                     if methodOnly {
                         Button("Save") {
                             model.setMethod(selectedMethod)
                             dismiss()
                         }
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(!canReviewContainers)
+                        .setupPrimaryAction(enabled: canReviewContainers, defaultAction: true)
                     } else {
                         Button(previousInstallation == nil ? "Continue" : "Review Containers") {
-                            guard canReviewContainers else { return }
-                            guard previousInstallation != nil else {
-                                step = .tweaks
-                                return
-                            }
-                            selectedPaths.removeAll()
-                            containersBlockedFromTrash.removeAll()
-                            emptiedContainerPaths.removeAll()
-                            canContinueAfterEmptying = false
-                            retryEmptyFoldersAfterPermission = false
-                            candidates.removeAll()
-                            step = .containers
-                            scan()
+                            navigate(to: previousInstallation == nil ? .tweaks : .containers)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!canReviewContainers)
+                        .setupPrimaryAction(enabled: canReviewContainers)
                     }
                 case .containers:
-                    if candidates.isEmpty {
+                    if candidates.isEmpty || !blockedPathsToReveal.isEmpty {
+                        if !blockedPathsToReveal.isEmpty {
+                            Button("Show in Finder", action: revealBlockedContainers)
+                                .disabled(scanning)
+                        }
                         Button("Continue", action: proceedToTweaks)
-                            .buttonStyle(.borderedProminent)
-                            .disabled(scanning || !canReviewContainers)
+                            .setupPrimaryAction(enabled: !scanning && canReviewContainers)
                     } else {
                         Button("Skip Deletion") { confirmingSkip = true }
                             .disabled(scanning || !canReviewContainers)
-                        Button("Review Selected…", action: reviewSelected)
-                            .buttonStyle(.borderedProminent)
-                            .disabled(scanning || !canReviewContainers || selectedPaths.isEmpty)
+                        Button("Delete Selected…", action: reviewSelected)
+                            .setupPrimaryAction(enabled: !scanning && canReviewContainers && !selectedPaths.isEmpty)
                     }
                 case .tweaks:
                     Button("Finish Setup", action: finish)
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(!canReviewContainers)
+                        .setupPrimaryAction(enabled: canReviewContainers, defaultAction: true)
                 }
             }
         }
@@ -519,40 +511,104 @@ struct V3SetupView: View {
             Text("FnMacAssistant will try to move these folders to the Trash. If it can’t move a folder, it will permanently delete its contents.\n\n"
                  + selectedPaths.sorted().joined(separator: "\n"))
         }
-        .alert(emptiedContainerPaths.isEmpty ? "Permission Needed to Move Containers" : "Container Contents Removed",
-               isPresented: $showingContainerPermissionOptions) {
-            if canContinueAfterEmptying {
-                Button("Continue", action: proceedToTweaks).keyboardShortcut(.defaultAction)
-            } else {
-                Button("Go Back", role: .cancel) {}
-            }
-            Button("Show in Finder", action: revealBlockedContainers)
-            Button("Open Full Disk Access", action: openFullDiskAccess)
+        .alert(containersBlockedFromTrash.isEmpty ? "Container Contents Removed" : "Container Cleanup Incomplete",
+               isPresented: $showingCleanupNotice) {
+            Button("OK", role: .cancel) {}
         } message: {
-            if emptiedContainerPaths.isEmpty {
-                Text("FnMacAssistant couldn’t remove the selected containers. You can grant Full Disk Access and retry, or show the folders in Finder to remove them yourself.")
-            } else if canContinueAfterEmptying {
-                Text("The containers were emptied, but macOS kept the folders. The old game data no longer uses disk space. You can continue, grant Full Disk Access to retry, or remove the folders yourself in Finder.")
+            if containersBlockedFromTrash.isEmpty {
+                Text("macOS kept the container folders, but their contents were removed. The old game data in those folders no longer takes up disk space.")
+            } else if emptiedContainerPaths.isEmpty {
+                Text("macOS blocked access to the selected folders. Game data may still take up disk space. You can check the folders in Finder or continue setup.")
             } else {
-                Text("Some containers were emptied, but others couldn’t be cleared. You can grant Full Disk Access and retry, or show the folders in Finder.")
+                Text("The emptied folders no longer contain game data. macOS blocked access to other folders, which may still use disk space. You can check them in Finder or continue setup.")
             }
         }
+    }
+
+    @ViewBuilder
+    private func setupContinueButton(ready: Bool, next: Step) -> some View {
+        if !ready {
+            Button("Skip Step…") { navigate(to: next) }
+                .disabled(model.busy)
+        }
+        Button("Continue") { navigate(to: next) }
+            .setupPrimaryAction(enabled: ready && !model.busy)
     }
 
     private var systemAccent: Color { Color(nsColor: .controlAccentColor) }
 
-    private var stepIndex: Int {
-        switch step {
-        case .welcome: 0
-        case .appleAccount: 1
-        case .compatibility: 2
-        case .method: 3
-        case .containers: 4
-        case .tweaks: stepCount - 1
-        }
+    private var steps: [Step] {
+        Step.allCases.filter { $0 != .containers || previousInstallation != nil }
     }
 
-    private var stepCount: Int { previousInstallation == nil ? 5 : 6 }
+    private var stepNavigation: some View {
+        let visibleSteps = steps
+        let current = visibleSteps.firstIndex(of: step) ?? 0
+        return HStack(spacing: 0) {
+            ForEach(Array(visibleSteps.enumerated()), id: \.element) { index, destination in
+                Button {
+                    navigate(to: destination)
+                } label: {
+                    Capsule()
+                        .fill(index <= current ? systemAccent : Color.secondary.opacity(0.2))
+                        .frame(width: destination == step ? 19 : 8, height: 4)
+                        .padding(.horizontal, 2.5)
+                        .frame(height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { inside in
+                    if inside {
+                        hoveredStep = destination
+                    } else if hoveredStep == destination {
+                        hoveredStep = nil
+                    }
+                }
+                .accessibilityLabel("\(destination.title), step \(index + 1) of \(visibleSteps.count)")
+                .accessibilityAddTraits(destination == step ? .isSelected : [])
+            }
+        }
+        .disabled(model.busy || scanning || model.downloadingSidelight)
+    }
+
+    private func confirmSkippingRequirements(before destination: Step) -> Bool {
+        let visibleSteps = steps
+        guard let current = visibleSteps.firstIndex(of: step),
+              let target = visibleSteps.firstIndex(of: destination), target > current else { return true }
+        let crossed = visibleSteps[current..<target]
+        var warnings: [String] = []
+        if crossed.contains(.appleAccount) && !model.ipaToolSignedIn {
+            warnings.append("Without signing in to IPATool, you won’t be able to download Fortnite from the App Store.")
+        }
+        if crossed.contains(.compatibility) && !model.hasVerifiedEnrollment {
+            warnings.append("Without setting up UnfairPlay, you won’t be able to decrypt IPAs downloaded from the App Store.")
+        }
+        guard !warnings.isEmpty else { return true }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = warnings.count == 1 ? "Skip this step?" : "Skip both setup steps?"
+        alert.informativeText = warnings.joined(separator: "\n\n")
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: warnings.count == 1 ? "Skip Step" : "Skip Both")
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    private func navigate(to destination: Step) {
+        guard destination != step, confirmSkippingRequirements(before: destination) else { return }
+        if destination == .tweaks && step == .containers && !candidates.isEmpty && blockedPathsToReveal.isEmpty {
+            confirmingSkip = true
+            return
+        }
+        if destination == .containers {
+            selectedPaths.removeAll()
+            containersBlockedFromTrash.removeAll()
+            emptiedContainerPaths.removeAll()
+            candidates.removeAll()
+        }
+        step = destination
+        if destination == .containers { scan() }
+    }
 
     private var chooseTweaks: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -561,6 +617,7 @@ struct V3SetupView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             V3TweakSelectionView(model: tweaks, method: selectedMethod)
+            DiscordPresenceRow()
         }
     }
 
@@ -760,7 +817,7 @@ struct V3SetupView: View {
     }
 
     private var blockedPathsToReveal: Set<String> {
-        containersBlockedFromTrash.intersection(selectedPaths).union(emptiedContainerPaths)
+        containersBlockedFromTrash.union(emptiedContainerPaths)
     }
 
     private var containers: some View {
@@ -777,6 +834,10 @@ struct V3SetupView: View {
             }
             if scanning {
                 ProgressView(removingContainers ? "Removing selected containers…" : "Checking for containers…")
+            }
+            if !blockedPathsToReveal.isEmpty && !candidates.isEmpty {
+                Button("Delete Selected…", action: reviewSelected)
+                    .disabled(scanning || !canReviewContainers || selectedPaths.isEmpty)
             }
             ForEach(candidates) { candidate in
                 Toggle(isOn: Binding(
@@ -803,11 +864,7 @@ struct V3SetupView: View {
                 .disabled(scanning)
             }
             HStack {
-                if retryEmptyFoldersAfterPermission && !emptiedContainerPaths.isEmpty {
-                    Button("Retry Empty Folders", action: retryEmptyFolders).disabled(scanning)
-                } else {
-                    Button("Check Again") { scan() }.disabled(scanning)
-                }
+                Button("Check Again") { scan() }.disabled(scanning)
                 Button("Select Fortnite Container…") {
                     guard let url = FortniteContainerLocator.shared.chooseFortniteContainer() else { return }
                     guard previousInstallation?.includes(url.lastPathComponent) == true else {
@@ -817,45 +874,14 @@ struct V3SetupView: View {
                     scan()
                 }
                 .disabled(scanning)
-                if !blockedPathsToReveal.isEmpty {
-                    Spacer(minLength: 8)
-                    Button("Permission Options…") { showingContainerPermissionOptions = true }
-                        .buttonStyle(.link)
-                        .disabled(scanning)
-                }
             }
         }
     }
 
     private func revealBlockedContainers() {
         let urls = blockedPathsToReveal.sorted().map { URL(fileURLWithPath: $0, isDirectory: true) }
-        guard !urls.isEmpty, FortniteContainerWriteGuard.confirmCanModifyContainer() else { return }
+        guard !urls.isEmpty else { return }
         NSWorkspace.shared.activateFileViewerSelecting(urls)
-    }
-
-    private func openFullDiskAccess() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
-            NSWorkspace.shared.open(url)
-        }
-        retryEmptyFoldersAfterPermission = !emptiedContainerPaths.isEmpty
-        scanMessage = "In System Settings, choose Privacy & Security → Full Disk Access and enable FnMacAssistant. Then retry the move."
-    }
-
-    private func retryEmptyFolders() {
-        guard !scanning, let previousInstallation,
-              FortniteContainerWriteGuard.confirmCanModifyContainer() else { return }
-        let paths = emptiedContainerPaths
-        scanning = true
-        removingContainers = true
-        Task {
-            let removed = await FortniteContainerLocator.retryTrashEmptiedContainers(paths, from: previousInstallation)
-            emptiedContainerPaths.subtract(removed)
-            scanMessage = emptiedContainerPaths.isEmpty
-                ? "The empty container folders are gone."
-                : "Some folders couldn’t be moved to the Trash. You can show them in Finder or continue setup."
-            removingContainers = false
-            scanning = false
-        }
     }
 
     private func scan() {
@@ -873,7 +899,6 @@ struct V3SetupView: View {
             let previousPaths = Set(candidates.map(\.path))
             let detectedPaths = Set(present.map(\.path))
             emptiedContainerPaths.subtract(detectedPaths)
-            if !detectedPaths.isEmpty { canContinueAfterEmptying = false }
             containersBlockedFromTrash.formIntersection(detectedPaths)
             selectedPaths.formIntersection(detectedPaths)
             selectedPaths.formUnion(detectedPaths.subtracting(previousPaths))
@@ -881,9 +906,7 @@ struct V3SetupView: View {
             if outcome.needsFolderAccess {
                 scanMessage = "If macOS asks to access other app data, allow access to check Fortnite’s containers. You can also select a missing Fortnite container directly."
             } else if candidates.isEmpty {
-                scanMessage = previousInstallation == .sideloaded
-                    ? "No previous sideloaded containers found."
-                    : "No previous Direct Install containers found."
+                scanMessage = "No old containers need cleanup. Click Continue to choose your tweaks."
             }
             scanning = false
         }
@@ -926,21 +949,14 @@ struct V3SetupView: View {
             scanMessage = results.message.isEmpty ? nil : results.message
             removingContainers = false
             scanning = false
-            canContinueAfterEmptying = !emptiedContainerPaths.isEmpty
-                && requested.isSubset(of: results.removed.union(results.emptied))
-            showingContainerPermissionOptions = !results.permissionDenied.isEmpty || !results.emptied.isEmpty
+            showingCleanupNotice = !results.emptied.isEmpty || !results.permissionDenied.isEmpty
         }
     }
 
     private func goBack() {
-        switch step {
-        case .welcome: break
-        case .appleAccount: step = .welcome
-        case .compatibility: step = .appleAccount
-        case .method: step = .compatibility
-        case .containers: step = .method
-        case .tweaks: step = previousInstallation == nil ? .method : .containers
-        }
+        let visibleSteps = steps
+        guard let index = visibleSteps.firstIndex(of: step), index > 0 else { return }
+        navigate(to: visibleSteps[index - 1])
     }
 
     private func proceedToTweaks() {
@@ -957,6 +973,21 @@ struct V3SetupView: View {
         }
         step = .welcome
         dismiss()
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func setupPrimaryAction(enabled: Bool, defaultAction: Bool = false) -> some View {
+        if enabled {
+            if defaultAction {
+                buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+            } else {
+                buttonStyle(.borderedProminent)
+            }
+        } else {
+            buttonStyle(.bordered).disabled(true)
+        }
     }
 }
 
@@ -1040,7 +1071,7 @@ private struct V3UnfairPlayControls: View {
             Button("Continue") { Task { await model.enrollUsingWeather(confirmCustomBuild: confirmCustomBuild) } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("FnMacAssistant uses the iPhone version of Weather. If needed, it downloads and installs a temporary copy, then moves it to the Trash after enrollment. macOS will ask for administrator approval.")
+            Text("FnMacAssistant uses the iPhone version of Weather. If needed, it downloads and installs a temporary copy, then removes it after enrollment. macOS will ask for administrator approval for setup and cleanup.")
         }
     }
 
