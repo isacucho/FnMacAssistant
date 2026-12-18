@@ -8,11 +8,14 @@ struct V3TweaksView: View {
     var body: some View {
         GeometryReader { proxy in
             ScrollView {
-                V3TweakSelectionView(
-                    model: controller.tweaks,
-                    method: setup.method,
-                    updateInstalledTweaks: tweakUpdateAction
-                )
+                VStack(alignment: .leading, spacing: 16) {
+                    V3TweakSelectionView(
+                        model: controller.tweaks,
+                        method: setup.method,
+                        updateInstalledTweaks: tweakUpdateAction
+                    )
+                    DiscordPresenceRow()
+                }
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
