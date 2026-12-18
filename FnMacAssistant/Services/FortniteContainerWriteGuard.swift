@@ -53,6 +53,19 @@ enum FortniteContainerWriteGuard {
         NSWorkspace.shared.runningApplications.contains(where: isMainFortniteApplication(_:))
     }
 
+    @MainActor
+    static func requestFortniteQuit() async -> Bool {
+        for app in NSWorkspace.shared.runningApplications where isMainFortniteApplication(app) {
+            app.terminate()
+        }
+        let deadline = ContinuousClock.now + .seconds(8)
+        while isMainFortniteAppRunning() {
+            guard ContinuousClock.now < deadline, !Task.isCancelled else { return false }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return true
+    }
+
     static func terminateFortnite() {
         let running = NSWorkspace.shared.runningApplications.filter {
             ($0.bundleIdentifier?.contains("Fortnite") ?? false)

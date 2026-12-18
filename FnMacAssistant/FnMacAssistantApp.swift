@@ -19,6 +19,10 @@ struct FnMacAssistantApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .onOpenURL { url in
+                    guard UpdateHandoffRequest.accepts(url) else { return }
+                    Task { await V3InstallController.shared.handleUpdateHandoff() }
+                }
                 .frame(minWidth: minimumWindowSize.width, minHeight: minimumWindowSize.height)
         }
         .defaultSize(width: defaultWindowSize.width, height: defaultWindowSize.height)

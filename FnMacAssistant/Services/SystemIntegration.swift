@@ -3,6 +3,12 @@ import AppKit
 import Combine
 import UserNotifications
 
+nonisolated enum UpdateHandoffRequest {
+    static func accepts(_ url: URL) -> Bool {
+        url.absoluteString == "fnmacassistant://update?appid=6483539426"
+    }
+}
+
 @MainActor
 final class AppRouter: ObservableObject {
     static let shared = AppRouter()

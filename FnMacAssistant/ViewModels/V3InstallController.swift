@@ -74,18 +74,22 @@ final class V3InstallController: ObservableObject {
     var canInstall: Bool { installUnavailableReason == nil }
 
     var installUnavailableReason: String? {
+        installUnavailableReason(downloadFromStore: source == nil)
+    }
+
+    private func installUnavailableReason(downloadFromStore: Bool) -> String? {
         guard let method = setup.method else { return "Choose an installation method in Setup." }
         if selectedTweaks.contains(where: { $0.kind == .binaryPatch }) {
             return "Choose ZIP bundles with a main.py entry point for binary patches."
         }
         switch method {
         case .directInstall, .exportIPA:
-            if source == nil && setup.unfairPlay == nil { return "Set up UnfairPlay to decrypt App Store downloads." }
+            if downloadFromStore && setup.unfairPlay == nil { return "Set up UnfairPlay to decrypt App Store downloads." }
         case .sideloading:
-            if source == nil && setup.unfairPlay == nil { return "Set up UnfairPlay to decrypt App Store downloads." }
+            if downloadFromStore && setup.unfairPlay == nil { return "Set up UnfairPlay to decrypt App Store downloads." }
             guard setup.sidelight != nil else { return "Install or choose Sidelight in Setup." }
         }
-        guard source == nil else { return nil }
+        guard downloadFromStore else { return nil }
         if setup.ipaTool == nil {
             if !setup.ipaToolChecked || setup.busy { return ipaToolLoadingMessage }
             if setup.outdatedIPATool != nil { return "Update IPATool in Settings or import an IPA." }
@@ -114,6 +118,90 @@ final class V3InstallController: ObservableObject {
 
     var isSideloadInstallation: Bool {
         setup.method == .sideloading && installation != nil && setup.installedMethodLabel == "Sideloading"
+    }
+
+    private var updateHandoffPending = false
+
+    func handleUpdateHandoff() async {
+        AppRouter.shared.show(.home)
+        guard !updateHandoffPending, setup.installationTask == nil else { return }
+        updateHandoffPending = true
+        defer { updateHandoffPending = false }
+
+        await setup.ensureIPAToolChecked()
+        await setup.checkRelease()
+        refreshInstalledVersion()
+        guard setup.installationTask == nil, !Task.isCancelled else { return }
+        guard let method = setup.method else {
+            message = "Choose an installation method in Setup."
+            return
+        }
+        guard !archiveBusy else {
+            message = "Wait for the IPA archive operation to finish, then try again."
+            return
+        }
+        if method == .exportIPA {
+            confirmLatestExport()
+            return
+        }
+        guard source == nil else {
+            message = "Remove the imported IPA to update Fortnite from the App Store."
+            return
+        }
+        guard installation != nil else {
+            message = "Couldn't find an installed copy of Fortnite."
+            return
+        }
+        if let reason = setup.releaseStatus ?? installUnavailableReason {
+            message = reason
+            return
+        }
+        guard case .updateAvailable(let installed, let latest) = state else {
+            message = "The App Store lists no newer version of Fortnite."
+            return
+        }
+
+        message = nil
+        let running = FortniteContainerWriteGuard.isMainFortniteAppRunning()
+        let alert = NSAlert()
+        alert.messageText = "Update Fortnite to \(latest)?"
+        alert.informativeText = "FnMacAssistant will update Fortnite \(installed) using \(method.title) and your selected tweaks."
+            + (running ? " Fortnite will close first. Finish your match before continuing." : "")
+        alert.addButton(withTitle: running ? "Close Fortnite and Update" : "Update")
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        if running {
+            guard await FortniteContainerWriteGuard.requestFortniteQuit() else {
+                message = "Close Fortnite manually, then start the update from the Dashboard."
+                return
+            }
+        }
+        refreshInstalledVersion()
+        guard setup.installationTask == nil, !Task.isCancelled else { return }
+        guard setup.method == method, !archiveBusy, source == nil, canInstall,
+              state == .updateAvailable(installed: installed, to: latest),
+              !FortniteContainerWriteGuard.isMainFortniteAppRunning() else {
+            message = "Update conditions changed. Review the Dashboard and try again."
+            return
+        }
+        runPrimaryAction()
+    }
+
+    private func confirmLatestExport() {
+        if let reason = setup.releaseStatus ?? installUnavailableReason(downloadFromStore: true) {
+            message = reason
+            return
+        }
+        guard let latest = setup.publicVersion else { return }
+        message = nil
+        let alert = NSAlert()
+        alert.messageText = "Export Fortnite \(latest)?"
+        alert.informativeText = "Would you like FnMacAssistant to download the latest IPA from the App Store, patch it with your selected tweaks, and export it?"
+        alert.addButton(withTitle: "Download, Patch, and Export")
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        startExport(storeVersion: latest)
     }
 
     func runPrimaryAction() {
@@ -473,16 +561,23 @@ final class V3InstallController: ObservableObject {
         }
     }
 
-    func startExport() {
-        guard canInstall, setup.installationTask == nil else { return }
-        let input = source?.url
+    private func startExport(storeVersion: String? = nil) {
+        let exportSource = storeVersion == nil ? source : nil
+        guard setup.method == .exportIPA, !archiveBusy, setup.installationTask == nil,
+              installUnavailableReason(downloadFromStore: exportSource == nil) == nil else { return }
+        let input = exportSource?.url
         let unfairPlay = input == nil ? setup.unfairPlay : nil
         needsUnfairPlaySetup = false
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "ipa") ?? .zip]
-        let version = source?.metadata.version ?? setup.publicVersion ?? "Fortnite"
+        let version = exportSource?.metadata.version ?? storeVersion ?? setup.publicVersion ?? "Fortnite"
         panel.nameFieldStringValue = "Fortnite-\(version).ipa"
         guard panel.runModal() == .OK, let destination = panel.url else { return }
+        guard setup.method == .exportIPA, !archiveBusy, setup.installationTask == nil,
+              storeVersion == nil || setup.publicVersion == storeVersion else {
+            message = "Export settings or the latest version changed. Try again."
+            return
+        }
         let adapters = V3InstallMethod.exportIPA.compatibilitySelection
         let replaceExisting = FileManager.default.fileExists(atPath: destination.path)
         let executable = setup.ipaTool

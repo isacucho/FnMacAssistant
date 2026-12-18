@@ -52,6 +52,15 @@ The **Tweaks** tab lists tweaks from the FnMacAssistant catalogue. The recommend
         ),
         FAQItem(
             category: .start,
+            question: "What does “FairPlay model registry has no model for selector” mean?",
+            answer: """
+UnfairPlay couldn't find a compatible model for this configuration. You may also see “portable-validation-required” in the log.
+
+Open **Setup…**, check the UnfairPlay step, and retry the installation. If the error persists, include your macOS build, UnfairPlay version, and the exact error when reporting the issue.
+"""
+        ),
+        FAQItem(
+            category: .start,
             question: "How do I update Fortnite?",
             answer: """
 **Home** shows the installed version next to the latest App Store version. When a newer one is available, choose **Latest from the App Store** (or a newer IPA file) and click **Install** again. Your game data is kept.
