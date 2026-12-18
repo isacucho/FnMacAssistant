@@ -71,6 +71,11 @@ enum V3UnfairPlaySetup {
                   $0.localizedCaseInsensitiveContains("Fortnite")
               }),
               FileManager.default.fileExists(atPath: bundle.appendingPathComponent("SC_Info").path) else { return nil }
+
+        // Reject embedded profiles, dangling symlinks and access errors without reading the profile.
+        let profile = bundle.appendingPathComponent("embedded.mobileprovision")
+        var profileInfo = stat()
+        guard lstat(profile.path, &profileInfo) == -1, errno == ENOENT else { return nil }
         return InstalledApp(url: url, bundleID: identifier, device: info.st_dev, inode: info.st_ino)
     }
 

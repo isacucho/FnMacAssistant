@@ -1081,17 +1081,44 @@ private struct V3UnfairPlayControls: View {
                 Button("Select Binary…", action: selectBinary)
             }
         } else if model.enrollmentPresence == .missing {
-            HStack {
+            VStack(spacing: 8) {
                 if let app = detectedEnrollmentApp {
-                    Button("Set Up with \(app.name)") { enroll(with: app.url) }
+                    HStack {
+                        Button {
+                            enroll(with: app.url)
+                        } label: {
+                            ViewThatFits(in: .horizontal) {
+                                Text("Set Up with \(app.name)").fixedSize()
+                                Text("Use Detected App")
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
                         .buttonStyle(.borderedProminent)
+                        .help("Set Up with \(app.name)")
+                        chooseAppButton
+                    }
+                } else {
+                    chooseAppButton
                 }
-                Button("Choose iOS App…", action: selectApp)
-                Button("Set Up with Weather…") { confirmingWeather = true }
-                Button("Select Binary…", action: selectBinary)
+                HStack {
+                    Button {
+                        confirmingWeather = true
+                    } label: {
+                        Text("Set Up with Weather…").frame(maxWidth: .infinity)
+                    }
+                    Button(action: selectBinary) {
+                        Text("Select Binary…").frame(maxWidth: .infinity)
+                    }
+                }
             }
         } else if model.enrollmentPresence == .found {
             Button("Select Binary…", action: selectBinary)
+        }
+    }
+
+    private var chooseAppButton: some View {
+        Button(action: selectApp) {
+            Text("Choose iOS App…").frame(maxWidth: .infinity)
         }
     }
 

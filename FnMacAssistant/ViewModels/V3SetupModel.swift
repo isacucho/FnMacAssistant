@@ -675,7 +675,7 @@ final class V3SetupModel: ObservableObject {
     func enrollUsingInstalledApp(at url: URL, confirmCustomBuild: @escaping (URL) -> Bool) async {
         guard let unfairPlay, !busy, installationTask == nil else { return }
         guard let app = V3UnfairPlaySetup.installedApp(at: url) else {
-            enrollmentStatus = "Choose an installed iPhone or iPad app other than Fortnite."
+            enrollmentStatus = "Choose an iPhone or iPad app installed from the Mac App Store. Fortnite and apps with embedded provisioning profiles are ineligible."
             return
         }
         await performEnrollment(using: unfairPlay, confirmCustomBuild: confirmCustomBuild) { app }
