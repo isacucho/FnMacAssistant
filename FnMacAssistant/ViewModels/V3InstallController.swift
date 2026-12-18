@@ -147,6 +147,11 @@ final class V3InstallController: ObservableObject {
                 message = installUnavailableReason
                 return
             }
+            guard await FortniteContainerWriteGuard.terminateFortniteForUpdate() else {
+                ToolConsole.log("Update Handoff", "Fortnite did not close; the update was not started.", failed: true)
+                message = "Fortnite is still running. Close it, then start the update from the Dashboard."
+                return
+            }
             ToolConsole.log("Update Handoff", "Starting the Direct Install update requested by Fortnite.")
             startInstall()
         }
