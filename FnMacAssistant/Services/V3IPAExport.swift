@@ -366,7 +366,7 @@ enum V3IPAExport {
             newEntries += try await embedSubstrate(substrate, beside: newEntries, in: staging, folder: tweakFolder)
         }
         try Task.checkCancellation()
-        try V3AdapterLoader.link(binary, additionalPaths: links, includeAdapters: false)
+        try V3AdapterLoader.link(binary, additionalPaths: links, adapters: nil)
         try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
 
         // The IPA is still private staging output. Update only the changed entries.

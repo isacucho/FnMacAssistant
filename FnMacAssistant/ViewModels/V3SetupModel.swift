@@ -911,3 +911,16 @@ final class V3SetupModel: ObservableObject {
         UserDefaults.standard.set(email, forKey: "v3IPAToolEmail")
     }
 }
+
+extension V3InstallMethod {
+    var framePreferenceKey: String { "v3Compatibility.\(rawValue).frame" }
+    var audioPreferenceKey: String { "v3Compatibility.\(rawValue).audio" }
+
+    var compatibilitySelection: V3CompatibilitySelection {
+        let defaults = UserDefaults.standard
+        return V3CompatibilitySelection(
+            frameEnabled: defaults.object(forKey: framePreferenceKey) as? Bool ?? (self == .directInstall),
+            audioEnabled: defaults.object(forKey: audioPreferenceKey) as? Bool ?? (self == .directInstall)
+        )
+    }
+}

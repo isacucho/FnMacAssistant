@@ -9,10 +9,25 @@ nonisolated struct V3AdapterLoaderError: LocalizedError {
     init(_ message: String) { errorDescription = message }
 }
 
+nonisolated struct V3CompatibilitySelection: Sendable {
+    static let memory = "FnMacMemoryCompat.dylib"
+    static let frame = "FnMacFrameCompat.dylib"
+    static let audio = "FnMacAudioCompat.dylib"
+
+    let frameEnabled: Bool
+    let audioEnabled: Bool
+
+    var optionalNames: [String] {
+        (frameEnabled ? [Self.frame] : []) + (audioEnabled ? [Self.audio] : [])
+    }
+
+    var directNames: [String] { [Self.memory] + optionalNames }
+}
+
 // Normal executable dependencies keep the executable at dyld image index zero.
 // No game instructions or third-party library implementation is changed here.
 nonisolated enum V3AdapterLoader {
-    static let names = ["FnMacMemoryCompat.dylib", "FnMacFrameCompat.dylib", "FnMacAudioCompat.dylib"]
+    static let names = V3CompatibilitySelection(frameEnabled: true, audioEnabled: true).directNames
     static let optionalPrefix = "@executable_path/Frameworks/FnMacOptional/"
     static let paths = names.map { "@executable_path/Frameworks/" + $0 }
     static func word(_ d: Data, _ at: Int) throws -> UInt32 {
@@ -53,10 +68,11 @@ nonisolated enum V3AdapterLoader {
         let managed = dependencies.filter { $0.hasPrefix(optionalPrefix) }
         // A pre-tweaked IPA can have the three adapters appended after the tweaks.
         // Only allow this exact tail so original dependency ordinals stay unchanged.
-        let tweaksFirst = managed + paths
+        let adapters = dependencies.filter { paths.contains($0) }
+        let tweaksFirst = managed + adapters
         let safeOrder = dependencies.suffix(managed.count).elementsEqual(managed) ||
             (dependencies.suffix(tweaksFirst.count).elementsEqual(tweaksFirst) &&
-             dependencies.filter { paths.contains($0) } == paths)
+             adapters == paths.filter { adapters.contains($0) })
         guard managed.count == names.count, Set(managed) == names,
               safeOrder else {
             var details = [String]()
@@ -95,7 +111,7 @@ nonisolated enum V3AdapterLoader {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
     }
 
-    static func link(_ executable: URL, additionalPaths:[String] = [], includeAdapters: Bool = true) throws {
+    static func link(_ executable: URL, additionalPaths: [String], adapters: V3CompatibilitySelection?) throws {
         guard additionalPaths.count<=8,Set(additionalPaths).count==additionalPaths.count,
               additionalPaths.allSatisfy({ $0.hasPrefix("@executable_path/Frameworks/") && $0.lowercased().hasSuffix(".dylib") &&
                   !$0.contains("..") && !$0.contains(":") && !$0.contains("\\") &&
@@ -104,14 +120,24 @@ nonisolated enum V3AdapterLoader {
         }
         var data = try Data(contentsOf:executable)
         var table = try commands(data)
-        let names = try dependencies(table)
-        let required = (includeAdapters ? paths : []) + additionalPaths
-        guard required.allSatisfy({name in names.filter{$0==name}.count<=1}) else {throw V3AdapterLoaderError("Duplicate dylib dependencies.")}
-        guard !includeAdapters || paths.allSatisfy({names.contains($0)}) || !paths.contains(where:{names.contains($0)}) else {
-            throw V3AdapterLoaderError("Incomplete adapter dependency set.")
+        var names = try dependencies(table)
+        let selected = adapters?.directNames.map { "@executable_path/Frameworks/" + $0 } ?? []
+        let existing = names.filter { paths.contains($0) }
+        if adapters != nil, !existing.isEmpty, existing != selected {
+            // Only replace the known adapter tail after optional tweaks have been removed.
+            guard existing.first == paths.first, existing == paths.filter({ existing.contains($0) }),
+                  names.suffix(existing.count).elementsEqual(existing) else {
+                throw V3AdapterLoaderError("The installed compatibility adapters cannot be safely replaced.")
+            }
+            table = try table.filter { command in
+                try dependencies([command]).first.map { !existing.contains($0) } ?? true
+            }
+            names.removeLast(existing.count)
         }
-        let missing=required.filter{!names.contains($0)}
-        if missing.isEmpty {return}
+        let required = selected + additionalPaths
+        guard required.allSatisfy({name in names.filter{$0==name}.count<=1}) else {throw V3AdapterLoaderError("Duplicate dylib dependencies.")}
+        let missing = required.filter { !names.contains($0) }
+        if missing.isEmpty { return }
         var boundary = data.count
         for c in table {
             if try word(c,0) == 0x21 || word(c,0) == 0x2c {
@@ -137,10 +163,10 @@ nonisolated enum V3AdapterLoader {
         let joined = table.reduce(into:Data()) { $0.append($1) }
         let oldEnd = 32+Int(try word(data,20)), newEnd = 32+joined.count
         guard boundary < data.count, newEnd <= boundary, newEnd <= data.count,
-              data[oldEnd..<newEnd].allSatisfy({$0 == 0}) else {
+              data[min(oldEnd, newEnd)..<newEnd].allSatisfy({$0 == 0}) else {
             throw V3AdapterLoaderError("Not enough verified header padding for adapter dependencies.")
         }
-        data.replaceSubrange(32..<newEnd,with:joined)
+        data.replaceSubrange(32..<max(oldEnd, newEnd), with: joined + Data(count: max(0, oldEnd - newEnd)))
         put(UInt32(table.count),&data,16);put(UInt32(joined.count),&data,20)
         try data.write(to:executable,options:.atomic)
     }

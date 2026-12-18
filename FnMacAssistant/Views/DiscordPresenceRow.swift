@@ -12,20 +12,11 @@ struct DiscordPresenceRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                Image(systemName: "bubble.left.and.bubble.right")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 32, height: 32)
-                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Discord Rich Presence")
-                        .font(.subheadline.weight(.semibold))
-                    Text("Show your Fortnite activity on Discord. Changes apply immediately.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                BuiltInTweakLabel(
+                    title: "Discord Rich Presence",
+                    icon: "bubble.left.and.bubble.right",
+                    detail: "Show your Fortnite activity on Discord. Changes apply immediately."
+                )
                 Spacer(minLength: 12)
                 Toggle("Discord Rich Presence", isOn: Binding(get: { enabled }, set: { value in
                     if value { confirming = true } else { apply(false) }
