@@ -19,6 +19,10 @@ struct FnMacAssistantApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .onOpenURL { url in
+                    guard UpdateHandoffRequest.accepts(url) else { return }
+                    Task { await V3InstallController.shared.handleUpdateHandoff() }
+                }
                 .frame(minWidth: minimumWindowSize.width, minHeight: minimumWindowSize.height)
         }
         .defaultSize(width: defaultWindowSize.width, height: defaultWindowSize.height)
@@ -44,19 +48,6 @@ struct FnMacAssistantApp: App {
 
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
-    func applicationWillFinishLaunching(_ notification: Notification) {
-        NSAppleEventManager.shared().setEventHandler(
-            self, andSelector: #selector(handleGetURL(_:withReplyEvent:)),
-            forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL)
-        )
-    }
-
-    @objc private func handleGetURL(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {
-        guard let string = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
-              let url = URL(string: string) else { return }
-        V3InstallController.shared.handleUpdateHandoff(url)
-    }
-
     func applicationDidFinishLaunching(_ notification: Notification) {
         SystemIntegration.shared.start()
     }

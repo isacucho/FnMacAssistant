@@ -424,8 +424,20 @@ final class V3SetupModel: ObservableObject {
         }
     }
 
+    private var releaseCheck: Task<Void, Never>?
+
     func checkRelease() async {
-        guard !checkingRelease else { return }
+        if let releaseCheck {
+            await releaseCheck.value
+            return
+        }
+        let task = Task { await self.refreshRelease() }
+        releaseCheck = task
+        await task.value
+        releaseCheck = nil
+    }
+
+    private func refreshRelease() async {
         checkingRelease = true
         defer { checkingRelease = false }
         do {

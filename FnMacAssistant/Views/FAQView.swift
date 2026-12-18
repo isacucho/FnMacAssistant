@@ -52,14 +52,11 @@ The **Tweaks** tab lists tweaks from the FnMacAssistant catalogue. The recommend
         ),
         FAQItem(
             category: .start,
-            question: "Setup or install fails with “FairPlay model registry has no model for selector”.",
+            question: "What does “FairPlay model registry has no model for selector” mean?",
             answer: """
-This means UnfairPlay cannot decrypt the Fortnite IPA on this macOS build yet. The message usually says “portable-validation-required” for your macOS version.
+UnfairPlay couldn't find a compatible model for this configuration. You may also see “portable-validation-required” in the log.
 
-1. Restart the Mac and open **FnMacAssistant** again.
-2. Open **Setup…** and finish the UnfairPlay step.
-3. Click **Install** again.
-4. If the error comes back, update macOS to the latest version (macOS 27.4 or later has been validated) and repeat steps 2 and 3.
+Open **Setup…**, check the UnfairPlay step, and retry the installation. If the error persists, include your macOS build, UnfairPlay version, and the exact error when reporting the issue.
 """
         ),
         FAQItem(

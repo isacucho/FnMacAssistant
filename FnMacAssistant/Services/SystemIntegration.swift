@@ -4,20 +4,8 @@ import Combine
 import UserNotifications
 
 nonisolated enum UpdateHandoffRequest {
-    static let scheme = "fnmacassistant"
-    static let appID = "6483539426"
-
     static func accepts(_ url: URL) -> Bool {
-        guard url.absoluteString.count <= 64,
-              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              components.scheme?.lowercased() == scheme,
-              components.host?.lowercased() == "update",
-              components.user == nil, components.password == nil, components.port == nil,
-              components.path.isEmpty, components.fragment == nil,
-              let items = components.queryItems, items.count == 1,
-              items[0].name == "appid", items[0].value == appID
-        else { return false }
-        return true
+        url.absoluteString == "fnmacassistant://update?appid=6483539426"
     }
 }
 

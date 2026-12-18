@@ -53,6 +53,19 @@ enum FortniteContainerWriteGuard {
         NSWorkspace.shared.runningApplications.contains(where: isMainFortniteApplication(_:))
     }
 
+    @MainActor
+    static func requestFortniteQuit() async -> Bool {
+        for app in NSWorkspace.shared.runningApplications where isMainFortniteApplication(app) {
+            app.terminate()
+        }
+        let deadline = ContinuousClock.now + .seconds(8)
+        while isMainFortniteAppRunning() {
+            guard ContinuousClock.now < deadline, !Task.isCancelled else { return false }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return true
+    }
+
     static func terminateFortnite() {
         let running = NSWorkspace.shared.runningApplications.filter {
             ($0.bundleIdentifier?.contains("Fortnite") ?? false)
@@ -61,30 +74,6 @@ enum FortniteContainerWriteGuard {
         for app in running {
             _ = app.forceTerminate()
         }
-    }
-
-    static func terminateFortniteForUpdate() async -> Bool {
-        let running = NSWorkspace.shared.runningApplications.filter(isUpdateHandoffTarget(_:))
-        guard !running.isEmpty else { return true }
-        running.forEach { _ = $0.terminate() }
-        if await waitForTermination(of: running, timeout: .seconds(3)) { return true }
-        running.filter { !$0.isTerminated }.forEach { _ = $0.forceTerminate() }
-        return await waitForTermination(of: running, timeout: .seconds(5))
-    }
-
-    private static func isUpdateHandoffTarget(_ app: NSRunningApplication) -> Bool {
-        if isMainFortniteApplication(app) { return true }
-        let name = app.localizedName?.lowercased() ?? ""
-        return name == "fortnite" || name.hasPrefix("fortniteclient")
-    }
-
-    private static func waitForTermination(of apps: [NSRunningApplication], timeout: Duration) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while apps.contains(where: { !$0.isTerminated }) {
-            guard ContinuousClock.now < deadline else { return false }
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        return true
     }
 
     private static func waitForFortniteToClose(timeout: TimeInterval) {
