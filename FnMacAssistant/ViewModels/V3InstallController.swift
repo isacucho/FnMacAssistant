@@ -299,7 +299,7 @@ final class V3InstallController: ObservableObject {
         let substrate = try await tweaks.substrate(for: selection)
         try await V3DirectInstall.updateTweaks(
             dylibs: artifacts.filter { $0.pathExtension == "dylib" } + tweaks.selectedLocalDylibs,
-            patches: patches, substrate: substrate
+            adapters: V3InstallMethod.directInstall.compatibilitySelection, patches: patches, substrate: substrate
         ) { status, progress in
             self.setup.installationStatus = status
             self.setup.installationProgress = progress
@@ -393,7 +393,9 @@ final class V3InstallController: ObservableObject {
             startExport()
             return
         }
-        let directInstall = setup.method == .directInstall
+        guard let method = setup.method else { return }
+        let directInstall = method == .directInstall
+        let adapters = method.compatibilitySelection
         let localDylibs = directInstall ? tweaks.selectedLocalDylibs : []
         let sidelight = directInstall ? nil : setup.sidelight
         let input = source?.url
@@ -469,7 +471,7 @@ final class V3InstallController: ObservableObject {
                                                                         receipt: scriptReceipt(for: selection))
                             let substrate = try await tweaks.substrate(for: selection)
                             try await V3DirectInstall.install(ipa: installIPA, dylibs: dylibs + localDylibs,
-                                                              patches: patches, substrate: substrate,
+                                                              adapters: adapters, patches: patches, substrate: substrate,
                                                               replacement: replacement) { status, progress in
                                 self.setup.installationStatus = status
                                 self.setup.installationProgress = progress
@@ -481,24 +483,30 @@ final class V3InstallController: ObservableObject {
                         }
                         let patchDirectory = prepared.url.deletingLastPathComponent()
                             .appendingPathComponent(".TweakPatches-\(UUID().uuidString)")
-                        var removePatchDirectory = false
-                        defer { if removePatchDirectory { try? FileManager.default.removeItem(at: patchDirectory) } }
-                        var patchedIPA = installIPA
-                        if !scripts.isEmpty {
-                            setup.installationProgress = nil
-                            setup.installationStatus = "Applying selected binary patches…"
-                            try FileManager.default.createDirectory(at: patchDirectory, withIntermediateDirectories: false)
-                            removePatchDirectory = true
-                            patchedIPA = try await V3IPAExport.applyScripts(scripts, python: python, to: installIPA,
+                        setup.installationProgress = nil
+                        setup.installationStatus = "Applying IPA tweaks…"
+                        try FileManager.default.createDirectory(at: patchDirectory, withIntermediateDirectories: false,
+                                                                attributes: [.posixPermissions: 0o700])
+                        defer { try? FileManager.default.removeItem(at: patchDirectory) }
+                        let patchedIPA = try await V3IPAExport.applyScripts(scripts, python: python, to: installIPA,
                                                                            expected: prepared.metadata, in: patchDirectory,
                                                                            allowStoreMetadata: input != nil)
+                        let sideloadIPA: URL
+                        if patchedIPA == installIPA {
+                            sideloadIPA = patchDirectory.appendingPathComponent("Prepared.ipa")
+                            try FileManager.default.copyItem(at: installIPA, to: sideloadIPA)
+                        } else {
+                            sideloadIPA = patchedIPA
                         }
+                        try await V3IPAExport.applyMacPlistTweaks(to: sideloadIPA, expected: prepared.metadata,
+                                                                 in: patchDirectory, allowStoreMetadata: input != nil)
                         guard let sidelight else { return }
+                        let compatibility = try adapters.optionalNames.map(V3DirectInstall.bundledAdapter(named:))
                         guard FortniteContainerWriteGuard.confirmCanModifyContainer() else { throw CancellationError() }
                         setup.installationStatus = "Signing and installing with Sidelight…"
                         setup.installationProgress = 0
                         let installed = try await V3Sideloading.install(
-                            ipa: patchedIPA, version: prepared.metadata.version, with: sidelight, dylibs: dylibs
+                            ipa: sideloadIPA, version: prepared.metadata.version, with: sidelight, dylibs: dylibs + compatibility
                         ) { status, progress in
                             self.setup.installationStatus = status
                             self.setup.installationProgress = progress
@@ -570,6 +578,7 @@ final class V3InstallController: ObservableObject {
             message = "Export settings or the latest version changed. Try again."
             return
         }
+        let adapters = V3InstallMethod.exportIPA.compatibilitySelection
         let replaceExisting = FileManager.default.fileExists(atPath: destination.path)
         let executable = setup.ipaTool
         let release = setup.publicVersion
@@ -598,8 +607,9 @@ final class V3InstallController: ObservableObject {
                 setup.installationStatus = input == nil
                     ? "Decrypting and preparing the IPA for export…"
                     : "Preparing the imported IPA for export…"
+                let compatibility = try adapters.optionalNames.map(V3DirectInstall.bundledAdapter(named:))
                 _ = try await V3IPAExport.export(source: ipa, to: destination, unfairPlay: unfairPlay,
-                                                 dylibs: dylibs, substrate: substrate, scripts: scripts, python: python,
+                                                 dylibs: dylibs + compatibility, substrate: substrate, scripts: scripts, python: python,
                                                  replaceExisting: replaceExisting) {
                     if input == nil { try? FileManager.default.removeItem(at: ipa) }
                 }

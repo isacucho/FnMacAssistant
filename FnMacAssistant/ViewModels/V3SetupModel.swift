@@ -46,19 +46,26 @@ final class V3SetupModel: ObservableObject {
         method == .sideloading && !sidelightSignedIn
     }
 
-    var completed: Bool {
-        guard let method else { return false }
-        if method == .exportIPA && email.isEmpty { return false }
-        if needsEnrollment && !hasVerifiedEnrollment { return false }
-        return !needsSidelightSession
+    enum SetupRequirement: String {
+        case method = "choose an installation method"
+        case appleAccount = "Apple Account needed"
+        case enrollment = "UnfairPlay enrollment needed"
+        case sidelight = "Sidelight sign-in needed"
     }
 
+    var pendingRequirement: SetupRequirement? {
+        guard let method else { return .method }
+        if method == .exportIPA && email.isEmpty { return .appleAccount }
+        if needsEnrollment && !hasVerifiedEnrollment { return .enrollment }
+        if needsSidelightSession { return .sidelight }
+        return nil
+    }
+
+    var completed: Bool { pendingRequirement == nil }
+
     var setupStatusSummary: String {
-        guard method != nil else { return "Setup incomplete: choose an installation method" }
-        if method == .exportIPA && email.isEmpty { return "Setup incomplete: Apple Account needed" }
-        if needsEnrollment && !hasVerifiedEnrollment { return "Setup incomplete: UnfairPlay enrollment needed" }
-        if needsSidelightSession { return "Setup incomplete: Sidelight sign-in needed" }
-        return "Setup complete"
+        guard let pendingRequirement else { return "Setup complete" }
+        return "Setup incomplete: " + pendingRequirement.rawValue
     }
 
     func refreshSetupStatus() async {
@@ -687,7 +694,7 @@ final class V3SetupModel: ObservableObject {
     func enrollUsingInstalledApp(at url: URL, confirmCustomBuild: @escaping (URL) -> Bool) async {
         guard let unfairPlay, !busy, installationTask == nil else { return }
         guard let app = V3UnfairPlaySetup.installedApp(at: url) else {
-            enrollmentStatus = "Choose an installed iPhone or iPad app other than Fortnite."
+            enrollmentStatus = "The detected app is no longer eligible. Reopen setup to scan again or use Weather."
             return
         }
         await performEnrollment(using: unfairPlay, confirmCustomBuild: confirmCustomBuild) { app }
@@ -921,5 +928,18 @@ final class V3SetupModel: ObservableObject {
         }
         self.email = email
         UserDefaults.standard.set(email, forKey: "v3IPAToolEmail")
+    }
+}
+
+extension V3InstallMethod {
+    var framePreferenceKey: String { "v3Compatibility.\(rawValue).frame" }
+    var audioPreferenceKey: String { "v3Compatibility.\(rawValue).audio" }
+
+    var compatibilitySelection: V3CompatibilitySelection {
+        let defaults = UserDefaults.standard
+        return V3CompatibilitySelection(
+            frameEnabled: defaults.object(forKey: framePreferenceKey) as? Bool ?? (self == .directInstall),
+            audioEnabled: defaults.object(forKey: audioPreferenceKey) as? Bool ?? (self == .directInstall)
+        )
     }
 }

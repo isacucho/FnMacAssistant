@@ -434,14 +434,33 @@ struct HomeView: View {
                    detail: setup.releaseStatus ?? (availableUpdate != nil ? "Update available" : "Latest version available"))
         statusCard("Setup", icon: setup.completed ? "checkmark.seal" : "exclamationmark.triangle",
                    value: setup.completed ? "Ready" : "Incomplete",
-                   detail: setup.setupStatusSummary)
+                   detail: setup.setupStatusSummary, requirement: setup.pendingRequirement)
     }
 
-    private func statusCard(_ title: String, icon: String, value: String, detail: String) -> some View {
+    private func resumeSetup(_ requirement: V3SetupModel.SetupRequirement) {
+        switch requirement {
+        case .method: openSetup(.method)
+        case .appleAccount: openSetup(.appleAccount)
+        case .enrollment: openSetup(.compatibility)
+        case .sidelight: openSetup(.method, method: .sideloading)
+        }
+    }
+
+    private func statusCard(_ title: String, icon: String, value: String, detail: String,
+                            requirement: V3SetupModel.SetupRequirement? = nil) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Label(title, systemImage: icon)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Label(title, systemImage: icon)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                if let requirement {
+                    Spacer(minLength: 0)
+                    Button("Resume Setup") { resumeSetup(requirement) }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(setup.busy || setup.installationTask != nil)
+                }
+            }
             Text(value)
                 .font(.title3.weight(.semibold))
                 .lineLimit(1)
@@ -454,7 +473,7 @@ struct HomeView: View {
         .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
         .padding(16)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: requirement == nil ? .combine : .contain)
     }
 
     private var helpRow: some View {

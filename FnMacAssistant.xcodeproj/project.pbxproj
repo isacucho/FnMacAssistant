@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D15C0AD00000000000000032 /* FnMacDiscordAgent in Embed Helpers */ = {isa = PBXBuildFile; fileRef = D15C0AD00000000000000031; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		D15C0AD00000000000000024 /* DiscordPresenceRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15C0AD00000000000000014 /* DiscordPresenceRow.swift */; };
+		D15C0AD00000000000000023 /* DiscordPresenceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15C0AD00000000000000013 /* DiscordPresenceService.swift */; };
+		D15C0AD00000000000000022 /* DiscordRPC.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15C0AD00000000000000012 /* DiscordRPC.swift */; };
+		D15C0AD00000000000000021 /* Agent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15C0AD00000000000000011 /* Agent.swift */; };
 		3008A9112EBD2FCC00647857 /* FnMacAssistantApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008A90D2EBD2FCC00647857 /* FnMacAssistantApp.swift */; };
 		3008A9122EBD2FCC00647857 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3008A90B2EBD2FCC00647857 /* Assets.xcassets */; };
 		3008A9212EBD30AE00647857 /* FileHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3008A9202EBD309200647857 /* FileHelper.swift */; };
@@ -59,16 +64,28 @@
 		C9D8E7F6A5B4000000000005 /* IssueReportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9D8E7F6A5B4000000000006 /* IssueReportSheet.swift */; };
 		F1D1EC710000000000000001 /* V3DirectInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1D1EC700000000000000001 /* V3DirectInstall.swift */; };
 		F1D1EC710000000000000002 /* V3DirectInstallCompatibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1D1EC700000000000000002 /* V3DirectInstallCompatibility.swift */; };
-		F1D1EC710000000000000003 /* DirectInstallResources.zip in Resources */ = {isa = PBXBuildFile; fileRef = F1D1EC700000000000000003 /* DirectInstallResources.zip */; };
 		F1D1EC710000000000000004 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = F1D1EC700000000000000004 /* LICENSE */; };
 		F3C3733A7A66F0D87E961D17 /* DownloadTrayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F38E337BDE8DF4C79D75C434 /* DownloadTrayView.swift */; };
 		F3D38E5FE94A1B0592F14E98 /* TopBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = F31F78A30AB133B9A8E555ED /* TopBar.swift */; };
 		F1D1EC720000000000000004 /* FnMacMemoryCompat.dylib in Embed Compatibility Adapters */ = {isa = PBXBuildFile; fileRef = F1D1EC720000000000000001 /* FnMacMemoryCompat.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		F1D1EC720000000000000005 /* FnMacAudioCompat.dylib in Embed Compatibility Adapters */ = {isa = PBXBuildFile; fileRef = F1D1EC720000000000000002 /* FnMacAudioCompat.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		F1D1EC720000000000000006 /* FnMacFrameCompat.dylib in Embed Compatibility Adapters */ = {isa = PBXBuildFile; fileRef = F1D1EC720000000000000003 /* FnMacFrameCompat.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		ADD00000000000000000008C /* MemoryCompat.c in Sources */ = {isa = PBXBuildFile; fileRef = ADD000000000000000000078 /* MemoryCompat.c */; };
+		ADD00000000000000000008D /* SessionDiscovery.m in Sources */ = {isa = PBXBuildFile; fileRef = ADD00000000000000000007B /* SessionDiscovery.m */; };
+		ADD00000000000000000008E /* SessionCompat.m in Sources */ = {isa = PBXBuildFile; fileRef = ADD000000000000000000079 /* SessionCompat.m */; };
+		ADD00000000000000000008F /* StoreCompat.m in Sources */ = {isa = PBXBuildFile; fileRef = ADD00000000000000000007C /* StoreCompat.m */; };
+		ADD000000000000000000090 /* ProcessScope.m in Sources */ = {isa = PBXBuildFile; fileRef = ADD000000000000000000015 /* ProcessScope.m */; };
+		ADD0000000000000000000F0 /* AudioCompat.m in Sources */ = {isa = PBXBuildFile; fileRef = ADD0000000000000000000DC /* AudioCompat.m */; };
+		ADD0000000000000000000F1 /* MovieCompat.m in Sources */ = {isa = PBXBuildFile; fileRef = ADD0000000000000000000DF /* MovieCompat.m */; };
+		ADD0000000000000000000F3 /* ProcessScope.m in Sources */ = {isa = PBXBuildFile; fileRef = ADD000000000000000000015 /* ProcessScope.m */; };
+		ADD000000000000000000154 /* FrameCompat.m in Sources */ = {isa = PBXBuildFile; fileRef = ADD000000000000000000140 /* FrameCompat.m */; };
+		ADD000000000000000000155 /* FramePacing.m in Sources */ = {isa = PBXBuildFile; fileRef = ADD000000000000000000142 /* FramePacing.m */; };
+		ADD000000000000000000156 /* PointerCompat.m in Sources */ = {isa = PBXBuildFile; fileRef = ADD000000000000000000144 /* PointerCompat.m */; };
+		ADD000000000000000000157 /* ProcessScope.m in Sources */ = {isa = PBXBuildFile; fileRef = ADD000000000000000000015 /* ProcessScope.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		D15C0AD00000000000000033 /* Embed Helpers */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 6; files = (D15C0AD00000000000000032, ); name = "Embed Helpers"; runOnlyForDeploymentPostprocessing = 0; };
 		F1D1EC720000000000000000 /* Embed Compatibility Adapters */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -85,9 +102,14 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		F1D1EC720000000000000001 /* FnMacMemoryCompat.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = FnMacMemoryCompat.dylib; path = Adapters/FnMacMemoryCompat.dylib; sourceTree = "<group>"; };
-		F1D1EC720000000000000002 /* FnMacAudioCompat.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = FnMacAudioCompat.dylib; path = Adapters/FnMacAudioCompat.dylib; sourceTree = "<group>"; };
-		F1D1EC720000000000000003 /* FnMacFrameCompat.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = FnMacFrameCompat.dylib; path = Adapters/FnMacFrameCompat.dylib; sourceTree = "<group>"; };
+		D15C0AD00000000000000031 /* FnMacDiscordAgent */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; path = FnMacDiscordAgent; sourceTree = BUILT_PRODUCTS_DIR; };
+		D15C0AD00000000000000014 /* DiscordPresenceRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscordPresenceRow.swift; sourceTree = "<group>"; };
+		D15C0AD00000000000000013 /* DiscordPresenceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscordPresenceService.swift; sourceTree = "<group>"; };
+		D15C0AD00000000000000012 /* DiscordRPC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscordRPC.swift; sourceTree = "<group>"; };
+		D15C0AD00000000000000011 /* Agent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Agent.swift; sourceTree = "<group>"; };
+		F1D1EC720000000000000001 /* FnMacMemoryCompat.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = FnMacMemoryCompat.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
+		F1D1EC720000000000000002 /* FnMacAudioCompat.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = FnMacAudioCompat.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
+		F1D1EC720000000000000003 /* FnMacFrameCompat.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = FnMacFrameCompat.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
 		3008A90B2EBD2FCC00647857 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		3008A90D2EBD2FCC00647857 /* FnMacAssistantApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FnMacAssistantApp.swift; sourceTree = "<group>"; };
 		3008A9202EBD309200647857 /* FileHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileHelper.swift; sourceTree = "<group>"; };
@@ -141,10 +163,24 @@
 		C9D8E7F6A5B4000000000006 /* IssueReportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueReportSheet.swift; sourceTree = "<group>"; };
 		F1D1EC700000000000000001 /* V3DirectInstall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3DirectInstall.swift; sourceTree = "<group>"; };
 		F1D1EC700000000000000002 /* V3DirectInstallCompatibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3DirectInstallCompatibility.swift; sourceTree = "<group>"; };
-		F1D1EC700000000000000003 /* DirectInstallResources.zip */ = {isa = PBXFileReference; lastKnownFileType = archive.zip; path = DirectInstallResources.zip; sourceTree = "<group>"; };
 		F1D1EC700000000000000004 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
 		F31F78A30AB133B9A8E555ED /* TopBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopBar.swift; sourceTree = "<group>"; };
 		F38E337BDE8DF4C79D75C434 /* DownloadTrayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadTrayView.swift; sourceTree = "<group>"; };
+		ADD000000000000000000001 /* Compatibility.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Compatibility.xcconfig; sourceTree = "<group>"; };
+		ADD000000000000000000014 /* ProcessScope.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ProcessScope.h; sourceTree = "<group>"; };
+		ADD000000000000000000015 /* ProcessScope.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ProcessScope.m; sourceTree = "<group>"; };
+		ADD000000000000000000078 /* MemoryCompat.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = MemoryCompat.c; sourceTree = "<group>"; };
+		ADD000000000000000000079 /* SessionCompat.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SessionCompat.m; sourceTree = "<group>"; };
+		ADD00000000000000000007A /* SessionDiscovery.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SessionDiscovery.h; sourceTree = "<group>"; };
+		ADD00000000000000000007B /* SessionDiscovery.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SessionDiscovery.m; sourceTree = "<group>"; };
+		ADD00000000000000000007C /* StoreCompat.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = StoreCompat.m; sourceTree = "<group>"; };
+		ADD0000000000000000000DC /* AudioCompat.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = AudioCompat.m; sourceTree = "<group>"; };
+		ADD0000000000000000000DF /* MovieCompat.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MovieCompat.m; sourceTree = "<group>"; };
+		ADD000000000000000000140 /* FrameCompat.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = FrameCompat.m; sourceTree = "<group>"; };
+		ADD000000000000000000141 /* FramePacing.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FramePacing.h; sourceTree = "<group>"; };
+		ADD000000000000000000142 /* FramePacing.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = FramePacing.m; sourceTree = "<group>"; };
+		ADD000000000000000000143 /* PointerCompat.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PointerCompat.h; sourceTree = "<group>"; };
+		ADD000000000000000000144 /* PointerCompat.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PointerCompat.m; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -159,9 +195,15 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		D15C0AD00000000000000030 /* FnMacDiscordAgent */ = {isa = PBXGroup; children = (D15C0AD00000000000000011, D15C0AD00000000000000012, ); path = FnMacDiscordAgent; sourceTree = "<group>"; };
 		3008A8E52EBD2D8800647857 = {
 			isa = PBXGroup;
 			children = (
+				ADD000000000000000000002 /* Addons */,
+				F1D1EC720000000000000001 /* FnMacMemoryCompat.dylib */,
+				F1D1EC720000000000000002 /* FnMacAudioCompat.dylib */,
+				F1D1EC720000000000000003 /* FnMacFrameCompat.dylib */,
+				D15C0AD00000000000000031 /* FnMacDiscordAgent */,
 				3008A90F2EBD2FCC00647857 /* FnMacAssistant */,
 				3050F8D62F58FBFA003AD138 /* FnMacAssistant.app */,
 			);
@@ -176,10 +218,6 @@
 				3008A9152EBD2FDA00647857 /* ViewModels */,
 				3008A9142EBD2FD100647857 /* Models */,
 				3008A90B2EBD2FCC00647857 /* Assets.xcassets */,
-				F1D1EC700000000000000003 /* DirectInstallResources.zip */,
-				F1D1EC720000000000000001 /* FnMacMemoryCompat.dylib */,
-				F1D1EC720000000000000002 /* FnMacAudioCompat.dylib */,
-				F1D1EC720000000000000003 /* FnMacFrameCompat.dylib */,
 				F1D1EC700000000000000004 /* LICENSE */,
 				3008A90D2EBD2FCC00647857 /* FnMacAssistantApp.swift */,
 				3050F8D42F58FBF4003AD138 /* FnMac.icon */,
@@ -217,6 +255,7 @@
 				3008A9222EBD30D600647857 /* ContentView.swift */,
 				98A0CCDDEEFF000000000001 /* V3TweaksView.swift */,
 				98A0CCDDEEFF0000000000F2 /* ToolConsoleView.swift */,
+				D15C0AD00000000000000014 /* DiscordPresenceRow.swift */,
 				98A0CCDDEEFF000000000009 /* V3TweakSelectionView.swift */,
 				98A0CCDDEEFF000000000008 /* V3SetupView.swift */,
 				31B2C3012F90000100C0A001 /* CreditsView.swift */,
@@ -240,6 +279,7 @@
 				30DCE0002F7E1002000D6758 /* DataManagementManager.swift */,
 				30C9CF0B2F3BBF2900A7EE45 /* UpdateChecker.swift */,
 				98A0CCDDEEFF000000000005 /* V3ToolDownload.swift */,
+				D15C0AD00000000000000013 /* DiscordPresenceService.swift */,
 				98A0CCDDEEFF000000000004 /* V3TweakCatalog.swift */,
 				98A0CCDDEEFF000000000003 /* V3IPAArchive.swift */,
 				98A0CCDDEEFF000000000002 /* V3IPATool.swift */,
@@ -265,9 +305,79 @@
 			path = Services;
 			sourceTree = "<group>";
 		};
+		ADD00000000000000000000A /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				ADD000000000000000000014 /* ProcessScope.h */,
+				ADD000000000000000000015 /* ProcessScope.m */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		ADD00000000000000000006E /* FnMacMemoryCompat */ = {
+			isa = PBXGroup;
+			children = (
+				ADD000000000000000000078 /* MemoryCompat.c */,
+				ADD000000000000000000079 /* SessionCompat.m */,
+				ADD00000000000000000007A /* SessionDiscovery.h */,
+				ADD00000000000000000007B /* SessionDiscovery.m */,
+				ADD00000000000000000007C /* StoreCompat.m */,
+			);
+			path = FnMacMemoryCompat;
+			sourceTree = "<group>";
+		};
+		ADD0000000000000000000D2 /* FnMacAudioCompat */ = {
+			isa = PBXGroup;
+			children = (
+				ADD0000000000000000000DC /* AudioCompat.m */,
+				ADD0000000000000000000DF /* MovieCompat.m */,
+			);
+			path = FnMacAudioCompat;
+			sourceTree = "<group>";
+		};
+		ADD000000000000000000136 /* FnMacFrameCompat */ = {
+			isa = PBXGroup;
+			children = (
+				ADD000000000000000000140 /* FrameCompat.m */,
+				ADD000000000000000000141 /* FramePacing.h */,
+				ADD000000000000000000142 /* FramePacing.m */,
+				ADD000000000000000000143 /* PointerCompat.h */,
+				ADD000000000000000000144 /* PointerCompat.m */,
+			);
+			path = FnMacFrameCompat;
+			sourceTree = "<group>";
+		};
+		ADD000000000000000000002 /* Addons */ = {
+			isa = PBXGroup;
+			children = (
+				ADD000000000000000000001 /* Compatibility.xcconfig */,
+				D15C0AD00000000000000030 /* FnMacDiscordAgent */,
+				ADD00000000000000000000A /* Shared */,
+				ADD00000000000000000006E /* FnMacMemoryCompat */,
+				ADD0000000000000000000D2 /* FnMacAudioCompat */,
+				ADD000000000000000000136 /* FnMacFrameCompat */,
+			);
+			path = Addons;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
+/* Begin PBXContainerItemProxy section */
+		D15C0AD00000000000000040 = {isa = PBXContainerItemProxy; containerPortal = 3008A8E62EBD2D8800647857; proxyType = 1; remoteGlobalIDString = D15C0AD00000000000000035; remoteInfo = FnMacDiscordAgent; };
+		ADD000000000000000000068 = {isa = PBXContainerItemProxy; containerPortal = 3008A8E62EBD2D8800647857; proxyType = 1; remoteGlobalIDString = ADD000000000000000000066; remoteInfo = FnMacMemoryCompat; };
+		ADD0000000000000000000CC = {isa = PBXContainerItemProxy; containerPortal = 3008A8E62EBD2D8800647857; proxyType = 1; remoteGlobalIDString = ADD0000000000000000000CA; remoteInfo = FnMacAudioCompat; };
+		ADD000000000000000000130 = {isa = PBXContainerItemProxy; containerPortal = 3008A8E62EBD2D8800647857; proxyType = 1; remoteGlobalIDString = ADD00000000000000000012E; remoteInfo = FnMacFrameCompat; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		D15C0AD00000000000000039 = {isa = PBXTargetDependency; target = D15C0AD00000000000000035; targetProxy = D15C0AD00000000000000040; };
+		ADD000000000000000000069 /* FnMacMemoryCompat */ = {isa = PBXTargetDependency; target = ADD000000000000000000066 /* FnMacMemoryCompat */; targetProxy = ADD000000000000000000068; };
+		ADD0000000000000000000CD /* FnMacAudioCompat */ = {isa = PBXTargetDependency; target = ADD0000000000000000000CA /* FnMacAudioCompat */; targetProxy = ADD0000000000000000000CC; };
+		ADD000000000000000000131 /* FnMacFrameCompat */ = {isa = PBXTargetDependency; target = ADD00000000000000000012E /* FnMacFrameCompat */; targetProxy = ADD000000000000000000130; };
+/* End PBXTargetDependency section */
+
 /* Begin PBXNativeTarget section */
+		D15C0AD00000000000000035 /* FnMacDiscordAgent */ = {isa = PBXNativeTarget; buildConfigurationList = D15C0AD00000000000000036; buildPhases = (D15C0AD00000000000000034, ); buildRules = (); dependencies = (); name = FnMacDiscordAgent; productName = FnMacDiscordAgent; productReference = D15C0AD00000000000000031; productType = "com.apple.product-type.tool"; };
 		3008A8ED2EBD2D8800647857 /* FnMacAssistant */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 3008A8F92EBD2D8900647857 /* Build configuration list for PBXNativeTarget "FnMacAssistant" */;
@@ -275,11 +385,16 @@
 				3008A8EA2EBD2D8800647857 /* Sources */,
 				3008A8EB2EBD2D8800647857 /* Frameworks */,
 				3008A8EC2EBD2D8800647857 /* Resources */,
+				D15C0AD00000000000000033 /* Embed Helpers */,
 				F1D1EC720000000000000000 /* Embed Compatibility Adapters */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				ADD000000000000000000069 /* FnMacMemoryCompat */,
+				ADD0000000000000000000CD /* FnMacAudioCompat */,
+				ADD000000000000000000131 /* FnMacFrameCompat */,
+				D15C0AD00000000000000039 /* PBXTargetDependency */,
 			);
 			name = FnMacAssistant;
 			packageProductDependencies = (
@@ -288,6 +403,39 @@
 			productName = FnMacAssistant;
 			productReference = 3050F8D62F58FBFA003AD138 /* FnMacAssistant.app */;
 			productType = "com.apple.product-type.application";
+		};
+		ADD000000000000000000066 /* FnMacMemoryCompat */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ADD000000000000000000067;
+			buildPhases = (ADD000000000000000000065 /* Sources */, );
+			buildRules = ();
+			dependencies = ();
+			name = FnMacMemoryCompat;
+			productName = FnMacMemoryCompat;
+			productReference = F1D1EC720000000000000001 /* FnMacMemoryCompat.dylib */;
+			productType = "com.apple.product-type.library.dynamic";
+		};
+		ADD0000000000000000000CA /* FnMacAudioCompat */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ADD0000000000000000000CB;
+			buildPhases = (ADD0000000000000000000C9 /* Sources */, );
+			buildRules = ();
+			dependencies = ();
+			name = FnMacAudioCompat;
+			productName = FnMacAudioCompat;
+			productReference = F1D1EC720000000000000002 /* FnMacAudioCompat.dylib */;
+			productType = "com.apple.product-type.library.dynamic";
+		};
+		ADD00000000000000000012E /* FnMacFrameCompat */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ADD00000000000000000012F;
+			buildPhases = (ADD00000000000000000012D /* Sources */, );
+			buildRules = ();
+			dependencies = ();
+			name = FnMacFrameCompat;
+			productName = FnMacFrameCompat;
+			productReference = F1D1EC720000000000000003 /* FnMacFrameCompat.dylib */;
+			productType = "com.apple.product-type.library.dynamic";
 		};
 /* End PBXNativeTarget section */
 
@@ -321,6 +469,10 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				ADD000000000000000000066 /* FnMacMemoryCompat */,
+				ADD0000000000000000000CA /* FnMacAudioCompat */,
+				ADD00000000000000000012E /* FnMacFrameCompat */,
+				D15C0AD00000000000000035 /* FnMacDiscordAgent */,
 				3008A8ED2EBD2D8800647857 /* FnMacAssistant */,
 			);
 		};
@@ -333,7 +485,6 @@
 			files = (
 				3050F8D52F58FBF4003AD138 /* FnMac.icon in Resources */,
 				3008A9122EBD2FCC00647857 /* Assets.xcassets in Resources */,
-				F1D1EC710000000000000003 /* DirectInstallResources.zip in Resources */,
 				F1D1EC710000000000000004 /* LICENSE in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -341,6 +492,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		D15C0AD00000000000000034 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (D15C0AD00000000000000021, D15C0AD00000000000000022, ); runOnlyForDeploymentPostprocessing = 0; };
 		3008A8EA2EBD2D8800647857 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -364,6 +516,8 @@
 				98A0CCDDEEFF000000000998 /* V3InstallController.swift in Sources */,
 				B7F0A00100000000000000B1 /* IPAFetcher.swift in Sources */,
 				98A0CCDDEEFF000000000105 /* V3ToolDownload.swift in Sources */,
+				D15C0AD00000000000000023 /* DiscordPresenceService.swift in Sources */,
+				D15C0AD00000000000000024 /* DiscordPresenceRow.swift in Sources */,
 				98A0CCDDEEFF000000000104 /* V3TweakCatalog.swift in Sources */,
 				98A0CCDDEEFF000000000103 /* V3IPAArchive.swift in Sources */,
 				98A0CCDDEEFF000000000102 /* V3IPATool.swift in Sources */,
@@ -399,9 +553,44 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ADD000000000000000000065 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ADD00000000000000000008C /* MemoryCompat.c in Sources */,
+				ADD00000000000000000008D /* SessionDiscovery.m in Sources */,
+				ADD00000000000000000008E /* SessionCompat.m in Sources */,
+				ADD00000000000000000008F /* StoreCompat.m in Sources */,
+				ADD000000000000000000090 /* ProcessScope.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ADD0000000000000000000C9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ADD0000000000000000000F0 /* AudioCompat.m in Sources */,
+				ADD0000000000000000000F1 /* MovieCompat.m in Sources */,
+				ADD0000000000000000000F3 /* ProcessScope.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ADD00000000000000000012D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ADD000000000000000000154 /* FrameCompat.m in Sources */,
+				ADD000000000000000000155 /* FramePacing.m in Sources */,
+				ADD000000000000000000157 /* ProcessScope.m in Sources */,
+				ADD000000000000000000156 /* PointerCompat.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
+		D15C0AD00000000000000038 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {ARCHS = arm64; CODE_SIGN_IDENTITY = "-"; DEVELOPMENT_TEAM = ""; MACOSX_DEPLOYMENT_TARGET = 15.1; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; ENABLE_HARDENED_RUNTIME = YES; }; name = Release; };
+		D15C0AD00000000000000037 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {ARCHS = arm64; CODE_SIGN_IDENTITY = "-"; DEVELOPMENT_TEAM = ""; MACOSX_DEPLOYMENT_TARGET = 15.1; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; ENABLE_HARDENED_RUNTIME = YES; }; name = Debug; };
 		3008A8F72EBD2D8900647857 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -636,9 +825,58 @@
 			};
 			name = Release;
 		};
+		ADD00000000000000000006A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = ADD000000000000000000001 /* Compatibility.xcconfig */;
+			buildSettings = {
+				OTHER_LDFLAGS = "$(inherited) -framework Foundation -framework Security";
+			};
+			name = Debug;
+		};
+		ADD00000000000000000006B /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = ADD000000000000000000001 /* Compatibility.xcconfig */;
+			buildSettings = {
+				OTHER_LDFLAGS = "$(inherited) -framework Foundation -framework Security";
+			};
+			name = Release;
+		};
+		ADD0000000000000000000CE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = ADD000000000000000000001 /* Compatibility.xcconfig */;
+			buildSettings = {
+				OTHER_LDFLAGS = "$(inherited) -framework Foundation";
+			};
+			name = Debug;
+		};
+		ADD0000000000000000000CF /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = ADD000000000000000000001 /* Compatibility.xcconfig */;
+			buildSettings = {
+				OTHER_LDFLAGS = "$(inherited) -framework Foundation";
+			};
+			name = Release;
+		};
+		ADD000000000000000000132 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = ADD000000000000000000001 /* Compatibility.xcconfig */;
+			buildSettings = {
+				OTHER_LDFLAGS = "$(inherited) -framework Foundation -framework AppKit -framework QuartzCore";
+			};
+			name = Debug;
+		};
+		ADD000000000000000000133 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = ADD000000000000000000001 /* Compatibility.xcconfig */;
+			buildSettings = {
+				OTHER_LDFLAGS = "$(inherited) -framework Foundation -framework AppKit -framework QuartzCore";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		D15C0AD00000000000000036 = {isa = XCConfigurationList; buildConfigurations = (D15C0AD00000000000000037, D15C0AD00000000000000038, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		3008A8E92EBD2D8800647857 /* Build configuration list for PBXProject "FnMacAssistant" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -657,6 +895,9 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		ADD000000000000000000067 /* FnMacMemoryCompat */ = {isa = XCConfigurationList; buildConfigurations = (ADD00000000000000000006A /* Debug */, ADD00000000000000000006B /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		ADD0000000000000000000CB /* FnMacAudioCompat */ = {isa = XCConfigurationList; buildConfigurations = (ADD0000000000000000000CE /* Debug */, ADD0000000000000000000CF /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		ADD00000000000000000012F /* FnMacFrameCompat */ = {isa = XCConfigurationList; buildConfigurations = (ADD000000000000000000132 /* Debug */, ADD000000000000000000133 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */

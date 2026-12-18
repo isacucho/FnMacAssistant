@@ -39,7 +39,19 @@ struct V3PreferencesView: View {
                 Text("UnfairPlay").font(.headline)
                 LabeledContent("Enrollment", value: model.enrollmentPresence == .found ? "Saved enrollment found" : "Setup required")
                 if let tool = model.unfairPlay {
-                    LabeledContent("Executable", value: tool.path)
+                    LabeledContent("Executable") {
+                        Text(tool.path).lineLimit(1).truncationMode(.middle).help(tool.path)
+                        Button("Replace Binary…") {
+                            guard let url = chooseExecutable(named: "UnfairPlay") else { return }
+                            Task {
+                                if await model.selectUnfairPlay(url) {
+                                    await model.refreshEnrollment()
+                                    await model.checkDownloadOwnership(.unfairPlay)
+                                }
+                            }
+                        }
+                        .disabled(model.busy || model.installationTask != nil)
+                    }
                 }
                 HStack {
                     Button("UnfairPlay Setup…") { showingUnfairPlaySetup = true }
@@ -974,6 +986,7 @@ private struct V3UnfairPlayControls: View {
     @ObservedObject var model: V3SetupModel
     @State private var checking = true
     @State private var detectedEnrollmentApp: V3UnfairPlaySetup.InstalledApp?
+    @State private var confirmingDetectedApp = false
     @State private var confirmingWeather = false
 
     private var accent: Color { model.enrollmentPresence == .found ? .teal : .accentColor }
@@ -1020,18 +1033,6 @@ private struct V3UnfairPlayControls: View {
                     .disabled(model.busy || model.installationTask != nil)
             }
 
-            if let tool = model.unfairPlay {
-                Label {
-                    Text(tool.path)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                } icon: {
-                    Image(systemName: "terminal")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .help(tool.path)
-            }
             V3ToolGitHubLink(tool: .unfairPlay)
         }
         .task { await prepare() }
@@ -1062,8 +1063,13 @@ private struct V3UnfairPlayControls: View {
                 detail("This Mac is ready to use UnfairPlay.")
             }
         case .missing:
-            Label(detectedEnrollmentApp?.name ?? "Choose an iOS app", systemImage: "iphone").font(.headline)
-            detail("Use an installed iPhone or iPad app from the same Apple Account as IPATool, or set up with Weather.")
+            if let app = detectedEnrollmentApp {
+                Label(app.name, systemImage: "iphone").font(.headline)
+                detail("Use this app if it was downloaded with the same Apple Account as IPATool. Otherwise, set up with Weather.")
+            } else {
+                Label("No eligible iPhone or iPad app found", systemImage: "iphone").font(.headline)
+                detail("Use Weather to complete enrollment.")
+            }
         }
     }
 
@@ -1081,17 +1087,38 @@ private struct V3UnfairPlayControls: View {
                 Button("Select Binary…", action: selectBinary)
             }
         } else if model.enrollmentPresence == .missing {
-            HStack {
+            VStack(spacing: 8) {
                 if let app = detectedEnrollmentApp {
-                    Button("Set Up with \(app.name)") { enroll(with: app.url) }
-                        .buttonStyle(.borderedProminent)
+                    Button {
+                        confirmingDetectedApp = true
+                    } label: {
+                        ViewThatFits(in: .horizontal) {
+                            Text("Set Up with \(app.name)").fixedSize()
+                            Text("Use Detected App")
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .help("Set Up with \(app.name)")
+                    .alert("Set Up with \(app.name)?", isPresented: $confirmingDetectedApp) {
+                        Button("Continue") { enroll(with: app.url) }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("UnfairPlay requires administrator privileges to complete setup with \(app.name). If you continue, macOS will ask for administrator approval.")
+                    }
+                    weatherButton
+                } else {
+                    weatherButton.buttonStyle(.borderedProminent)
                 }
-                Button("Choose iOS App…", action: selectApp)
-                Button("Set Up with Weather…") { confirmingWeather = true }
-                Button("Select Binary…", action: selectBinary)
             }
-        } else if model.enrollmentPresence == .found {
-            Button("Select Binary…", action: selectBinary)
+        }
+    }
+
+    private var weatherButton: some View {
+        Button {
+            confirmingWeather = true
+        } label: {
+            Text("Set Up with Weather…").frame(maxWidth: .infinity)
         }
     }
 
@@ -1116,15 +1143,6 @@ private struct V3UnfairPlayControls: View {
             detectedEnrollmentApp = await V3UnfairPlaySetup.discoverApps().first
         }
         checking = false
-    }
-
-    private func selectApp() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.application]
-        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
-        panel.message = "Choose an installed iPhone or iPad app from the same Apple Account as IPATool."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        enroll(with: url)
     }
 
     private func enroll(with url: URL) {

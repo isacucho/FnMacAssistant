@@ -1,0 +1,15 @@
+// Match the ARM64 macOS adapters expected by Direct Install.
+ARCHS = arm64
+MACOSX_DEPLOYMENT_TARGET = 13.1
+PRODUCT_NAME = $(TARGET_NAME)
+EXECUTABLE_PREFIX =
+LD_DYLIB_INSTALL_NAME = @rpath/$(EXECUTABLE_NAME)
+SKIP_INSTALL = YES
+HEADER_SEARCH_PATHS = $(inherited) "$(SRCROOT)/Addons/Shared"
+GCC_OPTIMIZATION_LEVEL = 2
+CLANG_ENABLE_MODULES = NO
+CLANG_ENABLE_OBJC_ARC = YES
+
+// The app signs the embedded copies with its own identity.
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =

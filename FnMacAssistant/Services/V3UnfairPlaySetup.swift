@@ -33,7 +33,7 @@ enum V3UnfairPlaySetup {
         var errorDescription: String? {
             switch self {
             case .invalidApp:
-                "Select a Mac App Store installation of an iPhone or iPad app."
+                "The app is no longer eligible for enrollment. Reopen setup to scan again."
             case .invalidExecutable:
                 "Select a readable, executable UnFairPlay binary."
             case .notUnfairPlay:
@@ -45,7 +45,7 @@ enum V3UnfairPlaySetup {
             case .authorizationCanceled:
                 "Administrator authorization was canceled. You can retry setup."
             case .setupFailed:
-                "UnfairPlay couldn’t enroll with this app. Check that the Mac App Store uses the same Apple Account as IPATool, or try a different iOS app."
+                "UnfairPlay couldn’t enroll with this app. Check that the Mac App Store uses the same Apple Account as IPATool."
             case .missingModel:
                 "UnfairPlay finished but didn’t produce a readable enrollment model."
             }
@@ -71,6 +71,11 @@ enum V3UnfairPlaySetup {
                   $0.localizedCaseInsensitiveContains("Fortnite")
               }),
               FileManager.default.fileExists(atPath: bundle.appendingPathComponent("SC_Info").path) else { return nil }
+
+        // Reject embedded profiles, dangling symlinks and access errors without reading the profile.
+        let profile = bundle.appendingPathComponent("embedded.mobileprovision")
+        var profileInfo = stat()
+        guard lstat(profile.path, &profileInfo) == -1, errno == ENOENT else { return nil }
         return InstalledApp(url: url, bundleID: identifier, device: info.st_dev, inode: info.st_ino)
     }
 

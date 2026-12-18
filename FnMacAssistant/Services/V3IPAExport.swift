@@ -106,6 +106,10 @@ enum V3IPAExport {
             try await injectDylibs(dylibs, substrate: substrate, into: prepared,
                                    expected: metadata, in: directory, allowStoreMetadata: allowStoreMetadata)
         }
+        if !directTemporaryOutput {
+            try await applyMacPlistTweaks(to: prepared, expected: metadata, in: directory,
+                                         allowStoreMetadata: allowStoreMetadata)
+        }
 
         try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: prepared.path)
         try Task.checkCancellation()
@@ -226,6 +230,41 @@ enum V3IPAExport {
         return input
     }
 
+    // The caller owns the archive as staging output.
+    static func applyMacPlistTweaks(to archive: URL, expected: V3IPAArchive.Metadata,
+                                   in directory: URL, allowStoreMetadata: Bool) async throws {
+        let layout = try await verifyArchive(archive, expected: expected, in: directory,
+                                             allowStoreMetadata: allowStoreMetadata)
+        let entry = layout.app + "Info.plist"
+        let staging = directory.appendingPathComponent("MacPlist", isDirectory: true)
+        let plist = staging.appendingPathComponent(entry)
+        try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let original = try await runData(unzip, name: "IPA metadata", arguments: ["-p", archive.path, entry],
+                                         in: staging, captureLimit: 1024 * 1024)
+        guard let info = try PropertyListSerialization.propertyList(from: original, format: nil) as? [String: Any]
+        else { throw Failure.invalidArchive }
+        try original.write(to: plist)
+
+        var commands = [String]()
+        for key in ["UISupportsTrueScreenSizeOnMac", "UISupportsDocumentBrowser"] {
+            if info[key] != nil { commands += ["-c", "Delete :\(key)"] }
+            commands += ["-c", "Add :\(key) bool true"]
+        }
+        if info["MinimumOSVersion"] is String {
+            commands += ["-c", "Set :MinimumOSVersion 10.0"]
+        } else {
+            if info["MinimumOSVersion"] != nil { commands += ["-c", "Delete :MinimumOSVersion"] }
+            commands += ["-c", "Add :MinimumOSVersion string 10.0"]
+        }
+        _ = try await run(URL(fileURLWithPath: "/usr/libexec/PlistBuddy"), name: "PlistBuddy",
+                          arguments: commands + [plist.path], in: staging)
+        _ = try await run(zipTool, name: "IPA repackaging",
+                          arguments: ["-q", "-X", "-nw", archive.path, entry], in: staging)
+        let updated = try await runData(unzip, name: "IPA metadata", arguments: ["-p", archive.path, entry],
+                                        in: staging, captureLimit: 1024 * 1024)
+        guard updated == (try Data(contentsOf: plist)) else { throw Failure.invalidArchive }
+    }
+
     private static func verifyArchive(
         _ archive: URL,
         expected: V3IPAArchive.Metadata,
@@ -327,7 +366,7 @@ enum V3IPAExport {
             newEntries += try await embedSubstrate(substrate, beside: newEntries, in: staging, folder: tweakFolder)
         }
         try Task.checkCancellation()
-        try V3AdapterLoader.link(binary, additionalPaths: links, includeAdapters: false)
+        try V3AdapterLoader.link(binary, additionalPaths: links, adapters: nil)
         try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
 
         // The IPA is still private staging output. Update only the changed entries.
