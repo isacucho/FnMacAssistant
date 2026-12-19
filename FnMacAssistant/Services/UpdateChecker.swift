@@ -252,19 +252,31 @@ final class AppReleaseChecker: ObservableObject {
     }
 
     nonisolated static func compareVersions(_ lhs: String, _ rhs: String) -> ComparisonResult {
-        let left = numericComponents(lhs)
-        let right = numericComponents(rhs)
-        for index in 0..<max(left.count, right.count) {
-            let a = index < left.count ? left[index] : 0
-            let b = index < right.count ? right[index] : 0
+        let left = versionParts(lhs)
+        let right = versionParts(rhs)
+        for index in 0..<max(left.numbers.count, right.numbers.count) {
+            let a = index < left.numbers.count ? left.numbers[index] : 0
+            let b = index < right.numbers.count ? right.numbers[index] : 0
             if a != b { return a < b ? .orderedAscending : .orderedDescending }
         }
-        return .orderedSame
+        // Same release number: a final release is newer than any pre-release of it (3.0.0 > 3.0.0b2).
+        switch (left.preRelease, right.preRelease) {
+        case (nil, nil): return .orderedSame
+        case (nil, _): return .orderedDescending
+        case (_, nil): return .orderedAscending
+        case let (a?, b?): return a.compare(b, options: [.numeric, .caseInsensitive])
+        }
     }
 
-    nonisolated private static func numericComponents(_ version: String) -> [Int] {
-        let core = version.split(whereSeparator: { $0 == "-" || $0 == "+" || $0 == " " }).first.map(String.init) ?? version
-        return core.split(separator: ".").map { Int($0.filter(\.isNumber)) ?? 0 }
+    // Splits "3.0.0b2" or "3.0.0-beta.2" into [3, 0, 0] and the pre-release tag ("b2", "beta.2").
+    nonisolated private static func versionParts(_ version: String) -> (numbers: [Int], preRelease: String?) {
+        let withoutBuild = version.split(separator: "+", maxSplits: 1).first.map(String.init) ?? version
+        let start = withoutBuild.firstIndex(where: \.isNumber) ?? withoutBuild.endIndex
+        let text = withoutBuild[start...]
+        let coreEnd = text.firstIndex(where: { !$0.isNumber && $0 != "." }) ?? text.endIndex
+        let numbers = text[..<coreEnd].split(separator: ".").map { Int($0) ?? 0 }
+        let tag = text[coreEnd...].trimmingCharacters(in: CharacterSet(charactersIn: "-. "))
+        return (numbers, tag.isEmpty ? nil : tag)
     }
 
     private static func fetchLatestRelease(includeBeta: Bool) async -> RemoteRelease? {

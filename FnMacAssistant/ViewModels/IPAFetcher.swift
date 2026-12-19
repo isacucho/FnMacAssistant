@@ -9,19 +9,14 @@ import Foundation
 import Combine
 import SwiftUI
 
+// Reads the newest macOS version Fortnite is known to work on from the remote IPA list.
+// The IPA entries themselves are no longer used: v3 downloads Fortnite through IPATool.
 @MainActor
 final class IPAFetcher: ObservableObject {
     static let shared = IPAFetcher()
     private static let minimumSupportedMacOSVersion = MacOSVersion("15.1")!
 
     // MARK: - Models
-
-    struct IPAInfo: Identifiable, Decodable, Hashable {
-        let name: String
-        let download_url: String
-        let description: String?
-        var id: String { download_url }
-    }
 
     struct MacOSSupportStatus: Equatable {
         enum Reason: Equatable {
@@ -52,9 +47,6 @@ final class IPAFetcher: ObservableObject {
     }
 
     private struct RemoteListEntry: Decodable {
-        let name: String?
-        let download_url: String?
-        let description: String?
         let max_version: String?
         let max_supported_macos: String?
     }
@@ -67,18 +59,6 @@ final class IPAFetcher: ObservableObject {
 
     // MARK: - Published State
 
-    @Published var availableIPAs: [IPAInfo] = []
-    @Published var selectedIPA: IPAInfo? {
-        didSet {
-            if let selectedIPA {
-                UserDefaults.standard.set(selectedIPA.id, forKey: selectedIPAIDDefaultsKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: selectedIPAIDDefaultsKey)
-            }
-        }
-    }
-    @Published var isLoading: Bool = false
-    @Published var latestReleaseTag: String? = nil
     @Published private(set) var maximumSupportedMacOSVersion: String? = nil
     @Published private(set) var macOSSupportStatus: MacOSSupportStatus? = nil
 
@@ -87,7 +67,6 @@ final class IPAFetcher: ObservableObject {
     private let gistID = "fb6a16acae4e592603540249cbb7e08d"
     private let gistFileName = "list.json"
     private let fallbackIPAListURL = "https://gitlab.com/-/snippets/5991232/raw/main/fortnite.json"
-    private let selectedIPAIDDefaultsKey = "selectedIPAID"
     private let cachedIPAListDataDefaultsKey = "cachedIPAListData"
 
     // MARK: - Init
@@ -96,56 +75,26 @@ final class IPAFetcher: ObservableObject {
 
     // MARK: - Public API
 
-    func fetchAvailableIPAs() async {
-        let preferredSelectionID = selectedIPA?.id
-            ?? UserDefaults.standard.string(forKey: selectedIPAIDDefaultsKey)
-        isLoading = true
+    func refreshMacOSSupport() async {
         updateMacOSSupportStatus()
 
-        var resolvedPayload = await fetchPrimaryJSONSource()
-        if resolvedPayload == nil {
-            resolvedPayload = await fetchFromJSONSource(fallbackIPAListURL)
+        var listData: Data?
+        if let rawURL = await fetchLatestGistRawURL() {
+            listData = await fetchListData(rawURL)
         }
-        if resolvedPayload == nil {
-            resolvedPayload = fetchCachedJSONSource()
+        if listData == nil {
+            listData = await fetchListData(fallbackIPAListURL)
         }
-
-        guard let payload = resolvedPayload else {
-            isLoading = false
-            return
+        if listData == nil {
+            listData = UserDefaults.standard.data(forKey: cachedIPAListDataDefaultsKey)
         }
 
-        let ipaList = payload.ipas
-        availableIPAs = ipaList
-        maximumSupportedMacOSVersion = payload.maximumSupportedMacOSVersion
+        guard let listData, let maximum = try? Self.maximumSupportedVersion(in: listData) else { return }
+        maximumSupportedMacOSVersion = maximum
         updateMacOSSupportStatus()
-
-        if let preferredSelectionID,
-           let matched = ipaList.first(where: { $0.id == preferredSelectionID }) {
-            selectedIPA = matched
-        } else {
-            selectedIPA = ipaList.first
-        }
-
-        if let first = ipaList.first,
-           let version = extractVersion(from: first.name) {
-            latestReleaseTag = version
-        } else {
-            latestReleaseTag = "Unknown"
-        }
-
-        isLoading = false
     }
 
     // MARK: - GitHub Gist API
-
-    private func fetchPrimaryJSONSource() async -> (ipas: [IPAInfo], maximumSupportedMacOSVersion: String?)? {
-        guard let rawURL = await fetchLatestGistRawURL() else {
-            return nil
-        }
-
-        return await fetchFromJSONSource(rawURL)
-    }
 
     private func fetchLatestGistRawURL() async -> String? {
         let apiURL = URL(string: "https://api.github.com/gists/\(gistID)")!
@@ -181,8 +130,6 @@ final class IPAFetcher: ObservableObject {
                 print("\(gistFileName) not found in gist")
                 return nil
             }
-
-            print("Latest Gist raw URL:", rawURL)
             return rawURL
 
         } catch {
@@ -193,7 +140,8 @@ final class IPAFetcher: ObservableObject {
 
     // MARK: - JSON Fetch (cache disabled)
 
-    private func fetchFromJSONSource(_ urlString: String) async -> (ipas: [IPAInfo], maximumSupportedMacOSVersion: String?)? {
+    // Returns the list only if it decodes, and caches it for offline launches.
+    private func fetchListData(_ urlString: String) async -> Data? {
         guard let baseURL = URL(string: urlString),
               let url = cacheBustedURL(from: baseURL) else { return nil }
 
@@ -215,14 +163,13 @@ final class IPAFetcher: ObservableObject {
 
             guard let httpResponse = response as? HTTPURLResponse,
                   (200...299).contains(httpResponse.statusCode) else {
-                print("❌ IPA JSON fetch failed:", (response as? HTTPURLResponse)?.statusCode ?? -1)
+                print("IPA JSON fetch failed:", (response as? HTTPURLResponse)?.statusCode ?? -1)
                 return nil
             }
 
-            print("Raw JSON:", String(data: data, encoding: .utf8) ?? "Invalid JSON")
-            let payload = try decodePayload(from: data)
+            _ = try Self.maximumSupportedVersion(in: data)
             UserDefaults.standard.set(data, forKey: cachedIPAListDataDefaultsKey)
-            return payload
+            return data
 
         } catch {
             print("IPA JSON error:", error)
@@ -242,70 +189,18 @@ final class IPAFetcher: ObservableObject {
         return components.url
     }
 
-    private func fetchCachedJSONSource() -> (ipas: [IPAInfo], maximumSupportedMacOSVersion: String?)? {
-        guard let data = UserDefaults.standard.data(forKey: cachedIPAListDataDefaultsKey) else {
-            return nil
-        }
-
-        do {
-            let payload = try decodePayload(from: data)
-            print("Using cached IPA JSON")
-            return payload
-        } catch {
-            print("Cached IPA JSON error:", error)
-            return nil
-        }
-    }
-
-    private func decodePayload(from data: Data) throws -> (ipas: [IPAInfo], maximumSupportedMacOSVersion: String?) {
+    // The list is either {"ipas": [...], "max_supported_macos": ...} or a bare array of entries.
+    private static func maximumSupportedVersion(in data: Data) throws -> String? {
         let decoder = JSONDecoder()
-
-        if let wrappedPayload = try? decoder.decode(RemotePayload.self, from: data) {
-            let ipas = wrappedPayload.ipas.compactMap { entry -> IPAInfo? in
-                guard let name = entry.name,
-                      let downloadURL = entry.download_url else {
-                    return nil
-                }
-                return IPAInfo(name: name, download_url: downloadURL, description: entry.description)
-            }
-            let maximumSupportedMacOSVersion = firstNonEmptyVersion(
-                wrappedPayload.max_supported_macos,
-                wrappedPayload.max_version
-            )
-
-            print("\(ipas.count) IPAs found")
-            if let maximumSupportedMacOSVersion {
-                print("Max supported macOS from remote source:", maximumSupportedMacOSVersion)
-            }
-
-            return (ipas: ipas, maximumSupportedMacOSVersion: maximumSupportedMacOSVersion)
+        let candidates: [String?]
+        if let payload = try? decoder.decode(RemotePayload.self, from: data) {
+            candidates = [payload.max_supported_macos, payload.max_version]
+        } else {
+            candidates = try decoder.decode([RemoteListEntry].self, from: data)
+                .map { $0.max_supported_macos ?? $0.max_version }
         }
-
-        let decoded = try decoder.decode([RemoteListEntry].self, from: data)
-        let ipas = decoded.compactMap { entry -> IPAInfo? in
-            guard let name = entry.name,
-                  let downloadURL = entry.download_url else {
-                return nil
-            }
-            return IPAInfo(name: name, download_url: downloadURL, description: entry.description)
-        }
-        let maximumSupportedMacOSVersion = decoded
-            .compactMap { $0.max_supported_macos ?? $0.max_version }
-            .first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
-
-        print("\(ipas.count) IPAs found")
-        if let maximumSupportedMacOSVersion {
-            print("Max supported macOS from remote source:", maximumSupportedMacOSVersion)
-        }
-
-        return (ipas: ipas, maximumSupportedMacOSVersion: maximumSupportedMacOSVersion)
-    }
-
-    private func firstNonEmptyVersion(_ candidates: String?...) -> String? {
-        candidates.first(where: {
-            guard let value = $0 else { return false }
-            return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }) ?? nil
+        return candidates.compactMap { $0 }
+            .first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
     private func updateMacOSSupportStatus() {
@@ -335,21 +230,6 @@ final class IPAFetcher: ObservableObject {
 
         macOSSupportStatus = nil
     }
-}
-
-// MARK: - Version extractor
-
-private func extractVersion(from ipaName: String) -> String? {
-    let pattern = #"\d+\.\d+(?:\.\d+)?"#
-    let regex = try? NSRegularExpression(pattern: pattern)
-    let range = NSRange(ipaName.startIndex..<ipaName.endIndex, in: ipaName)
-
-    guard let match = regex?.firstMatch(in: ipaName, range: range),
-          let swiftRange = Range(match.range, in: ipaName) else {
-        return nil
-    }
-
-    return String(ipaName[swiftRange])
 }
 
 private struct MacOSVersion: Comparable {

@@ -49,7 +49,6 @@
 		98A0CCDDEEFF000000000998 /* V3InstallController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A0CCDDEEFF000000000999 /* V3InstallController.swift */; };
 		A1C0FFEE00000000000000A2 /* SystemIntegration.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE00000000000000A1 /* SystemIntegration.swift */; };
 		A1C0FFEE00000000000000B2 /* AppCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE00000000000000B1 /* AppCommands.swift */; };
-		A1F3E0000000000000000001 /* FeedbackLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F3E0000000000000000002 /* FeedbackLink.swift */; };
 		A7C1E0F1A2B3C4D5E6F70002 /* StyledMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C1E0F1A2B3C4D5E6F70001 /* StyledMenu.swift */; };
 		A7E30001000000000000F004 /* ReleasesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E30001000000000000F003 /* ReleasesView.swift */; };
 		ADD00000000000000000008C /* MemoryCompat.c in Sources */ = {isa = PBXBuildFile; fileRef = ADD000000000000000000078 /* MemoryCompat.c */; };
@@ -186,7 +185,6 @@
 		98A0CCDDEEFF000000000999 /* V3InstallController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3InstallController.swift; sourceTree = "<group>"; };
 		A1C0FFEE00000000000000A1 /* SystemIntegration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemIntegration.swift; sourceTree = "<group>"; };
 		A1C0FFEE00000000000000B1 /* AppCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCommands.swift; sourceTree = "<group>"; };
-		A1F3E0000000000000000002 /* FeedbackLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackLink.swift; sourceTree = "<group>"; };
 		A7C1E0F1A2B3C4D5E6F70001 /* StyledMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyledMenu.swift; sourceTree = "<group>"; };
 		A7E30001000000000000F003 /* ReleasesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleasesView.swift; sourceTree = "<group>"; };
 		ADD000000000000000000001 /* Compatibility.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Compatibility.xcconfig; sourceTree = "<group>"; };
@@ -337,7 +335,6 @@
 				3057B9B62F33E7C800C9B3E1 /* NotificationHelper.swift */,
 				A1C0FFEE00000000000000A1 /* SystemIntegration.swift */,
 				3008A9202EBD309200647857 /* FileHelper.swift */,
-				A1F3E0000000000000000002 /* FeedbackLink.swift */,
 				C9D8E7F6A5B4000000000004 /* IssueReport.swift */,
 				300F26D32F1492CF00A997A6 /* FortDLManager.swift */,
 				31A1B2012F7A000100C0A002 /* UpdateAssistantManager.swift */,
@@ -600,7 +597,6 @@
 				309947AF2EC3ADFE008B1F2A /* PatchView.swift in Sources */,
 				308A54742EC78BFC00D136F6 /* FortniteContainerLocator.swift in Sources */,
 				3008A9212EBD30AE00647857 /* FileHelper.swift in Sources */,
-				A1F3E0000000000000000001 /* FeedbackLink.swift in Sources */,
 				C9D8E7F6A5B4000000000003 /* IssueReport.swift in Sources */,
 				30B103A12F7D2A7B00C4A1F1 /* FortniteContainerWriteGuard.swift in Sources */,
 				30C9CF0C2F3BBF2900A7EE45 /* UpdateChecker.swift in Sources */,

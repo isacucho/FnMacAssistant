@@ -72,6 +72,7 @@ final class UpdateAssistantManager: NSObject, ObservableObject, URLSessionDataDe
         var fileHandle: FileHandle
         var expectedBytes: Int64
         var downloadedBytes: Int64
+        var failure: Error?
         var startDate: Date
         var lastLogUpdate: Date
         var baseDownloadedBytes: Int64
@@ -1051,24 +1052,34 @@ final class UpdateAssistantManager: NSObject, ObservableObject, URLSessionDataDe
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         stateQueue.async {
             if var state = self.downloadState {
-                let expected = response.expectedContentLength
-                if expected > 0 {
-                    state.expectedBytes = expected
+                if (200...299).contains(status) {
+                    let expected = response.expectedContentLength
+                    if expected > 0 {
+                        state.expectedBytes = expected
+                    }
+                } else {
+                    // Never save an error page from the CDN as a game file.
+                    state.failure = URLError(.badServerResponse)
                 }
                 self.downloadState = state
             }
+            completionHandler(self.downloadState?.failure == nil ? .allow : .cancel)
         }
-        completionHandler(.allow)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         stateQueue.async {
-            guard var state = self.downloadState else { return }
+            guard var state = self.downloadState, state.failure == nil else { return }
             do {
                 try state.fileHandle.write(contentsOf: data)
             } catch {
+                // For example a full disk: fail the download instead of keeping a cut-off file.
+                state.failure = error
+                self.downloadState = state
+                dataTask.cancel()
                 return
             }
 
@@ -1098,7 +1109,7 @@ final class UpdateAssistantManager: NSObject, ObservableObject, URLSessionDataDe
                 try state.fileHandle.close()
             } catch {}
 
-            if let error = error {
+            if let error = state.failure ?? error {
                 try? FileManager.default.removeItem(at: state.tempURL)
                 self.downloadState = nil
                 self.downloadTask = nil
