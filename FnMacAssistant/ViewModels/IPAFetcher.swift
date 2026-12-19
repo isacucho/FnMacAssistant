@@ -219,7 +219,6 @@ final class IPAFetcher: ObservableObject {
                 return nil
             }
 
-            print("Raw JSON:", String(data: data, encoding: .utf8) ?? "Invalid JSON")
             let payload = try decodePayload(from: data)
             UserDefaults.standard.set(data, forKey: cachedIPAListDataDefaultsKey)
             return payload
