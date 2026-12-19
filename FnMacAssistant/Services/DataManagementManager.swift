@@ -305,15 +305,7 @@ final class DataManagementManager: ObservableObject {
         moveProgressLabel = ""
         moveCurrentFilePath = ""
         isCancellingMove = false
-        defer {
-            isMovingData = false
-            moveProgress = 0
-            moveProgressLabel = ""
-            moveCurrentFilePath = ""
-            isCancellingMove = false
-            movingToExternalDrive = false
-            moveCancellationState = nil
-        }
+        defer { resetMoveProgress() }
 
         if isSymlink(at: sourceURL) {
             let oldTarget = resolveSymlinkTarget(at: sourceURL)
@@ -354,6 +346,16 @@ final class DataManagementManager: ObservableObject {
         statusMessage = "Moved FortniteGame and linked container to custom path."
     }
 
+    private func resetMoveProgress() {
+        isMovingData = false
+        moveProgress = 0
+        moveProgressLabel = ""
+        moveCurrentFilePath = ""
+        isCancellingMove = false
+        movingToExternalDrive = false
+        moveCancellationState = nil
+    }
+
     func requestCancelMove() {
         moveCancellationState?.requestCancel()
         guard isMovingData else { return }
@@ -391,6 +393,10 @@ final class DataManagementManager: ObservableObject {
         }
 
         let fm = FileManager.default
+        // An unplugged drive is not lost data: keep the link so the data is found again once it is reconnected.
+        if linkTarget.path.hasPrefix("/Volumes/"), !fm.fileExists(atPath: linkTarget.path) {
+            throw DataManagementError.externalDriveDisconnected
+        }
         try fm.removeItem(at: sourceURL)
 
         if fm.fileExists(atPath: linkTarget.path) {
@@ -404,15 +410,7 @@ final class DataManagementManager: ObservableObject {
                 moveProgressLabel = ""
                 moveCurrentFilePath = ""
                 isCancellingMove = false
-                defer {
-                    isMovingData = false
-                    moveProgress = 0
-                    moveProgressLabel = ""
-                    moveCurrentFilePath = ""
-                    isCancellingMove = false
-                    movingToExternalDrive = false
-                    moveCancellationState = nil
-                }
+                defer { resetMoveProgress() }
 
                 try await transferDirectoryWithProgress(from: linkTarget, to: sourceURL, cancellationState: cancellationState)
                 try fm.removeItem(at: linkTarget)
@@ -1441,14 +1439,16 @@ final class DataManagementManager: ObservableObject {
                         shouldCancel: {
                             cancellationState.isCancelled()
                         },
+                        includeHiddenFiles: true,
                         onCreate: { createdURL in
                             createdPaths.append(createdURL)
                         }
                     )
                     continuation.resume()
                 } catch {
+                    // Remove the partial copy on any failure, or a retry would treat it as finished data.
+                    Self.cleanupCreatedPaths(createdPaths)
                     if cancellationState.isCancelled() {
-                        Self.cleanupCreatedPaths(createdPaths)
                         continuation.resume(throwing: DataManagementError.transferCancelled)
                         return
                     }
@@ -1464,6 +1464,7 @@ final class DataManagementManager: ObservableObject {
         progress: (UInt64) -> Void,
         currentItem: (String) -> Void = { _ in },
         shouldCancel: () -> Bool = { false },
+        includeHiddenFiles: Bool = false,
         onCreate: (URL) -> Void = { _ in }
     ) throws {
         let fm = FileManager.default
@@ -1475,11 +1476,16 @@ final class DataManagementManager: ObservableObject {
             onCreate(targetURL)
         }
 
+        // The caller deletes the source after a successful copy, so an unreadable item must fail the copy.
+        var enumerationError: Error?
         guard let enumerator = fm.enumerator(
             at: sourceURL,
             includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
-            options: [.skipsHiddenFiles],
-            errorHandler: nil
+            options: includeHiddenFiles ? [] : [.skipsHiddenFiles],
+            errorHandler: { _, error in
+                enumerationError = error
+                return false
+            }
         ) else {
             return
         }
@@ -1530,6 +1536,9 @@ final class DataManagementManager: ObservableObject {
                 try fm.copyItem(at: itemURL, to: destinationURL)
                 onCreate(destinationURL)
             }
+        }
+        if let enumerationError {
+            throw enumerationError
         }
     }
 
@@ -1711,6 +1720,7 @@ enum DataManagementError: LocalizedError {
     case invalidArchiveFile
     case archiveImportFailed
     case invalidImportFolder
+    case externalDriveDisconnected
 
     var errorDescription: String? {
         switch self {
@@ -1744,6 +1754,8 @@ enum DataManagementError: LocalizedError {
             return "Could not import archive."
         case .invalidImportFolder:
             return "Selected folder must be named 'PersistentDownloadDir'."
+        case .externalDriveDisconnected:
+            return "Connect the external drive with your game data, then try again."
         }
     }
 }
