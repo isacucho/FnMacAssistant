@@ -346,7 +346,7 @@ struct ContentView: View {
 
             RemoteBanner.shared.start()
             await presentUnfinishedSetupIfNeeded()
-            await ipaFetcher.fetchAvailableIPAs()
+            await ipaFetcher.refreshMacOSSupport()
             queueNextStartupSheet()
             await releaseChecker.checkAtLaunch()
             queueNextStartupSheet()
